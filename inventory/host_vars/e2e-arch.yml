@@ -1,0 +1,14 @@
+---
+# Minimal host vars for the disposable e2e VM: enough for plays/preflight.yml's asserts.
+system_hostname: e2e-arch
+timezone: UTC
+graphics_card: none
+enable_flatpak: false
+enable_btrfs_snapper: false
+enable_nix: false
+enable_vfio: false
+
+# Mock secrets (tests/e2e/fixtures) so the gpg/ssh key paths run instead of skipping.
+vault_file: "{{ inventory_dir | dirname }}/tests/e2e/fixtures/gpg_vault.yml"
+gnupg_key_dir: "{{ inventory_dir | dirname }}/tests/e2e/fixtures/secrets/.ssh/gnupg-keys"
+ssh_key_dir: "{{ inventory_dir | dirname }}/tests/e2e/fixtures/secrets/.ssh"

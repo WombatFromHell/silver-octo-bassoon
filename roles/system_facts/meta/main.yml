@@ -11,8 +11,10 @@ galaxy_info:
 dependencies: []
 
 # Facts provided by this role (set via set_fact with cacheable: false):
-# - os_release_id: Distribution ID lowercase (e.g., "archlinux", "fedora")
-# - os_variant_id: OS variant ID (e.g., "bazzite")
+# - os_release_id: /etc/os-release ID, lowercase (e.g., "arch", "fedora", "bazzite")
+# - os_release_like: /etc/os-release ID_LIKE, lowercase (e.g., "arch" on CachyOS)
+# - arch_based: Boolean - Arch or an Arch-derived distro (ID or ID_LIKE contains "arch")
+# - os_variant_id: /etc/os-release VARIANT_ID, lowercase (e.g., "bazzite-deck")
 # - home_realpath: Real path to user's home directory
 # - nvidia_exists: Boolean - NVIDIA driver installed
 # - amd_exists: Boolean - AMD GPU detected

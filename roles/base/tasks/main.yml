@@ -8,17 +8,17 @@
 # Safe to run with --check for preview
 - name: Include package management task
   ansible.builtin.import_tasks: pacman.yml
-  when: os_release_id == "archlinux"
+  when: arch_based
   tags: [core, pacman]
 
 - name: Include AUR management task
   ansible.builtin.import_tasks: aur.yml
-  when: os_release_id == "archlinux"
+  when: arch_based
   tags: [core, aur]
 
 - name: Include zram enablement task
   ansible.builtin.import_tasks: zram.yml
-  when: enable_zram | default(false) and os_release_id == "archlinux"
+  when: enable_zram | default(false) and arch_based
   tags: [core, zram]
 
 - name: Include global binaries task

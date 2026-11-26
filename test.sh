@@ -30,6 +30,7 @@ for arg in "$@"; do
     echo "Roles:"
     echo "  base, flatpak, btrfs, dotfiles, nix, vfio, all"
     echo "  idempotency  - Run idempotency test (all roles twice)"
+    echo "  e2e          - Deploy into a disposable qemu VM (nix run .#test), then check idempotency"
     echo ""
     echo "Options:"
     echo "  --check     Run in check mode (default)"
@@ -66,7 +67,24 @@ all)
   ansible-playbook tests/test_all_roles.yml $CHECK_MODE $VERBOSE
   ;;
 idempotency)
-  ansible-playbook tests/test_idempotency.yml $VERBOSE
+  # Ansible aggregates stats per invocation, so idempotency is measured across two
+  # separate runs: pass 1 applies, pass 2 must report changed=0.
+  ansible-playbook tests/test_idempotency.yml $VERBOSE >/dev/null 2>&1
+  second=$(ansible-playbook tests/test_idempotency.yml $VERBOSE)
+  grep -q 'changed=0' <<<"$second" || { echo "FAIL: second pass reported changes"; exit 1; }
+  echo "$second" | tail -3
+  ;;
+e2e)
+  # Real deploy, not check mode: idempotency needs two applied passes.
+  # The runner's own flags are not vm.sh flags, so only pass what follows the role.
+  vm_args=()
+  for arg in "${@:2}"; do
+    case $arg in
+      --check | --run | --verbose | -v) ;;
+      *) vm_args+=("$arg") ;;
+    esac
+  done
+  nix run .#test -- "${vm_args[@]}"
   ;;
 *)
   echo "Unknown role: $ROLE"

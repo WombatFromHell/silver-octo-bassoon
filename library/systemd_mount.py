@@ -1,189 +1,61 @@
-#!/usr/bin/python3
-
+import contextlib
 import glob
 import os
 import re
-import shutil
-import tempfile
 
 from ansible.module_utils.basic import AnsibleModule
 
 
-def run_systemctl(module, command, unit=None, check_rc=True):
-    """
-    Run a systemctl command and return result.
-
-    Args:
-        module (AnsibleModule): Ansible module object
-        command (str): systemctl command (e.g., 'enable', 'start', 'stop', 'disable')
-        unit (str): systemd unit name
-        check_rc (bool): Whether to fail on non-zero return code
-
-    Returns:
-        dict: Result of the systemctl command
-    """
-    args = ["systemctl", command]
-    if unit is not None:
-        args.append(unit)
-
-    rc, stdout, stderr = module.run_command(args, check_rc=check_rc)
-
-    return {
-        "rc": rc,
-        "stdout": stdout,
-        "stderr": stderr,
-        "changed": rc == 0,
-        "unit": unit,
-        "command": " ".join(args),
-        "failed": rc != 0,
-    }
+def run_systemctl(module, args, check_rc=True):
+    """Run systemctl with each argument as its own argv element."""
+    return module.run_command(["systemctl", *args], check_rc=check_rc)
 
 
-def manage_systemd_units(module, units, enable=True, start=True):
-    """
-    Manage (enable/start) a list of systemd units.
-
-    Args:
-        module (AnsibleModule): Ansible module object
-        units (list): List of systemd unit names
-        enable (bool): Whether to enable the units
-        start (bool): Whether to start the units
-
-    Returns:
-        bool: Whether any changes occurred
-    """
-    changed = False
-
-    for unit in units:
-        if enable:
-            # Check if already enabled
-            rc, stdout, stderr = module.run_command(
-                ["systemctl", "is-enabled", unit], check_rc=False
-            )
-            if rc != 0 or "enabled" not in stdout:
-                result = run_systemctl(module, "enable", unit, check_rc=False)
-                if result["changed"]:
-                    changed = True
-
-        if not start:
-            continue
-
-        if unit.endswith(".automount"):
-            # Starting the .automount activates idle-mounting; the paired .mount
-            # must not be force-started (it's pulled in on access).
-            rc, stdout, stderr = module.run_command(
-                ["systemctl", "is-active", unit], check_rc=False
-            )
-            if rc != 0 or "active" not in stdout:
-                result = run_systemctl(module, "start", unit, check_rc=False)
-                if result["changed"]:
-                    changed = True
-        elif unit.endswith(".mount"):
-            # Check if already running (or will be at next boot)
-            # For mount units, check if the mount point exists instead
-            # Extract mount path from unit name
-            mount_path = "/" + unit.replace(".mount", "").replace("-", "/")
-            rc, stdout, stderr = module.run_command(
-                ["findmnt", "--raw", "--noheadings", mount_path], check_rc=False
-            )
-            # If mount point doesn't exist, don't try to start (it's an automount scenario)
-            if rc != 0:
-                continue
-        else:
-            rc, stdout, stderr = module.run_command(
-                ["systemctl", "is-active", unit], check_rc=False
-            )
-            if rc != 0 or "active" not in stdout:
-                result = run_systemctl(module, "start", unit, check_rc=False)
-                if result["changed"]:
-                    changed = True
-
-    return changed
+def unit_exists(module, unit_name):
+    """True when systemd has this unit loaded (matched on the UNIT column)."""
+    rc, stdout, _ = run_systemctl(
+        module,
+        ["list-units", "--all", "--no-legend", "--no-pager", unit_name],
+        check_rc=False,
+    )
+    if rc != 0:
+        return False
+    return any(
+        line.split(maxsplit=1)[0] == unit_name
+        for line in stdout.splitlines()
+        if line.strip()
+    )
 
 
 def check_mount_device(module, mount_file):
-    if not os.access(mount_file, os.R_OK) or not os.path.isfile(mount_file):
+    if not os.path.isfile(mount_file) or not os.access(mount_file, os.R_OK):
         module.fail_json(
             msg=f"Error: File '{mount_file}' does not exist or is unreadable!"
         )
         return False
 
-    with open(mount_file, "r") as f:
-        for line in f:
-            if re.match(r"^\s*What=", line):
-                device_path = line.split("=", 1)[1].strip()
-                if device_path.startswith("//"):
-                    return True
-                if os.access(device_path, os.R_OK) or os.path.exists(device_path):
-                    return True
-                else:
-                    return False
+    for line in open(mount_file, "r"):
+        if re.match(r"^\s*What=", line):
+            device_path = line.split("=", 1)[1].strip()
+            # A network share has no local device to read, so it is always valid.
+            return device_path.startswith("//") or os.path.exists(device_path)
 
     module.fail_json(msg=f"Error: Could not find 'What=' line in {mount_file}!")
     return False
 
 
-def unit_exists(module, unit_name):
-    result = run_systemctl(
-        module,
-        "list-units",
-        f"{unit_name} --all --no-legend --no-pager",
-        check_rc=False,
-    )
-    if result["rc"] == 0 and result["stdout"].strip():
-        for line in result["stdout"].strip().splitlines():
-            if unit_name in line and line.endswith(unit_name.split(".")[-1] + "."):
-                return True
-    return False
-
-
-def remove_existing_mounts(module, src_dir, base_path):
-    dst = module.params.get("dst", "/etc/systemd/system")
-    changed = False
-    check_mode = module.check_mode
-
-    # Only touch units this role's own source files would produce: render each
-    # source file to its canonical dst name, then stop/disable + remove that file.
-    for pattern in ["*.mount", "*.automount"]:
-        for src in glob.glob(os.path.join(src_dir, pattern)):
-            with open(src, "r") as f_src:
-                _, new_basename = render_unit(
-                    f_src.read(), base_path, os.path.basename(src)
-                )
-            unit_path = os.path.join(dst, new_basename)
-            if not os.path.exists(unit_path):
-                continue
-
-            try:
-                if unit_exists(module, new_basename):
-                    if not check_mode:
-                        if new_basename.endswith(".automount"):
-                            run_systemctl(
-                                module,
-                                "disable",
-                                f"--now {new_basename}",
-                                check_rc=False,
-                            )
-                        else:
-                            run_systemctl(module, "stop", new_basename, check_rc=False)
-                            run_systemctl(
-                                module, "disable", new_basename, check_rc=False
-                            )
-                if not check_mode:
-                    os.remove(unit_path)
-                changed = True
-            except Exception as e:
-                module.fail_json(msg=f"Failed to remove unit {new_basename}: {e}")
-
-    if changed and not check_mode:
-        run_systemctl(module, "daemon-reload", unit=None, check_rc=True)
-
-    return changed
+def read_unit_text(module, path):
+    """Read a unit file; an unreadable one fails the module instead of crashing."""
+    try:
+        with open(path, "r") as f:
+            return f.read()
+    except OSError as e:
+        module.fail_json(msg=f"Failed to read unit file {path}: {e}")
+        return ""
 
 
 def filter_mount_unit(module, tgt):
     basename = os.path.basename(tgt)
-
     if basename.endswith(".automount"):
         mount_file = tgt[: -len(".automount")] + ".mount"
         if os.path.isfile(mount_file) and check_mount_device(module, mount_file):
@@ -191,11 +63,11 @@ def filter_mount_unit(module, tgt):
     elif basename.endswith(".mount"):
         if check_mount_device(module, tgt):
             automount_file = tgt[: -len(".mount")] + ".automount"
-            if os.path.isfile(automount_file):
-                return [basename, os.path.basename(automount_file)]
-            else:
-                return [basename]
-
+            return (
+                [basename, os.path.basename(automount_file)]
+                if os.path.isfile(automount_file)
+                else [basename]
+            )
     return []
 
 
@@ -218,33 +90,100 @@ def render_unit(text, base_path, basename):
     return text, name
 
 
+def manage_systemd_units(module, units, enable=True, start=True):
+    """Enable/start units that are not already in the desired state."""
+    changed = False
+    for unit in units:
+        if enable:
+            rc, stdout, _ = run_systemctl(module, ["is-enabled", unit], check_rc=False)
+            if rc != 0 or "enabled" not in stdout:
+                if run_systemctl(module, ["enable", unit], check_rc=False)[0] != 0:
+                    module.fail_json(msg=f"Failed to enable unit {unit}")
+                changed = True
+
+        if not start or unit.endswith(".mount"):
+            # A .mount is either already mounted or pulled in by its automount on first
+            # access; force-starting it here is wrong in both cases.
+            continue
+
+        if run_systemctl(module, ["is-active", unit], check_rc=False)[0] == 0:
+            continue
+
+        if run_systemctl(module, ["start", unit], check_rc=False)[0] != 0:
+            module.fail_json(msg=f"Failed to start unit {unit}")
+        changed = True
+    return changed
+
+
 def install_units(module, src_dir, basenames, dst, base_path, check_mode):
     """Render units via render_unit and install into dst; skips already-current content."""
     changed = False
     installed = []
     for basename in basenames:
         original_file = os.path.join(src_dir, basename)
-        with open(original_file, "r") as f_in:
-            text, new_basename = render_unit(f_in.read(), base_path, basename)
+        text, new_basename = render_unit(
+            read_unit_text(module, original_file), base_path, basename
+        )
         dest_path = os.path.join(dst, new_basename)
         installed.append(new_basename)
 
-        if os.path.exists(dest_path):
-            with open(dest_path, "r") as f_dst:
-                if f_dst.read() == text:
-                    continue
+        if os.path.exists(dest_path) and read_unit_text(module, dest_path) == text:
+            continue
 
         changed = True
         if not check_mode:
+            tmp = os.path.join(dst, f".{new_basename}.tmp")
             try:
-                with tempfile.NamedTemporaryFile("w", delete=False) as f_out:
+                with open(tmp, "w") as f_out:
                     f_out.write(text)
-                shutil.copy(f_out.name, dest_path)
-                os.chmod(dest_path, 0o644)
-                os.unlink(f_out.name)
-            except Exception as e:
-                module.fail_json(msg=f"Failed to process {original_file}: {str(e)}")
+                os.chmod(tmp, 0o644)
+                os.replace(tmp, dest_path)
+            except OSError as e:
+                with contextlib.suppress(OSError):
+                    os.unlink(tmp)
+                module.fail_json(msg=f"Failed to process {original_file}: {e}")
     return changed, installed
+
+
+def remove_existing_mounts(module, src_dir, base_path):
+    dst = module.params.get("dst", "/etc/systemd/system")
+    changed = False
+
+    # Only touch units this role's own source files would produce: render each source
+    # file to its canonical dst name, then stop/disable + remove that file.
+    for pattern in ["*.mount", "*.automount"]:
+        for src in glob.glob(os.path.join(src_dir, pattern)):
+            text, new_basename = render_unit(
+                read_unit_text(module, src), base_path, os.path.basename(src)
+            )
+            unit_path = os.path.join(dst, new_basename)
+            if not os.path.exists(unit_path):
+                continue
+
+            # process.yml re-installs right after this run, so a unit that already matches
+            # its source is current, not stale: removing it would unmount a live device.
+            if read_unit_text(module, unit_path) == text:
+                continue
+
+            try:
+                if unit_exists(module, new_basename) and not module.check_mode:
+                    if new_basename.endswith(".automount"):
+                        run_systemctl(
+                            module, ["disable", "--now", new_basename], check_rc=False
+                        )
+                    else:
+                        run_systemctl(module, ["stop", new_basename], check_rc=False)
+                        run_systemctl(module, ["disable", new_basename], check_rc=False)
+                if not module.check_mode:
+                    os.remove(unit_path)
+                changed = True
+            except Exception as e:
+                module.fail_json(msg=f"Failed to remove unit {new_basename}: {e}")
+
+    if changed and not module.check_mode:
+        run_systemctl(module, ["daemon-reload"], check_rc=True)
+
+    return changed
 
 
 def process_single_mount(module):
@@ -252,25 +191,24 @@ def process_single_mount(module):
     dst = module.params["dst"]
     base_path = module.params["base_path"]
     mount_file = module.params["mount_file"]
-    changed = False
-    check_mode = module.check_mode
 
-    mount_path = os.path.join(src_dir, mount_file)
-    enabled_units = filter_mount_unit(module, mount_path)
-
+    enabled_units = filter_mount_unit(module, os.path.join(src_dir, mount_file))
     if not enabled_units:
         module.exit_json(
-            changed=changed, msg=f"Mount file {mount_file} failed validation"
+            changed=False, msg=f"Mount file {mount_file} skipped: no device to mount"
         )
         return False
 
     changed, unit_files = install_units(
-        module, src_dir, enabled_units, dst, base_path, check_mode
+        module, src_dir, enabled_units, dst, base_path, module.check_mode
     )
 
-    if unit_files and not check_mode:
-        run_systemctl(module, "daemon-reload", unit=None, check_rc=True)
-        changed = manage_systemd_units(module, unit_files, enable=True, start=True)
+    if unit_files and not module.check_mode:
+        run_systemctl(module, ["daemon-reload"], check_rc=True)
+        # The write is already a change; enable/start being a no-op must not erase it.
+        changed = changed or manage_systemd_units(
+            module, unit_files, enable=True, start=True
+        )
 
     return module.exit_json(
         changed=changed,
@@ -280,33 +218,29 @@ def process_single_mount(module):
 
 
 def main():
-    module_args = dict(
-        src_dir=dict(type="str", required=False),
-        mount_file=dict(type="str", required=False),
-        dst=dict(type="str", default="/etc/systemd/system"),
-        base_path=dict(type="str", default="/mnt"),
-        state=dict(type="str", default="present", choices=["present", "absent"]),
-        mode=dict(type="str", default="single_mount", choices=["single_mount"]),
+    module = AnsibleModule(
+        argument_spec=dict(
+            src_dir=dict(type="str", required=False),
+            mount_file=dict(type="str", required=False),
+            dst=dict(type="str", default="/etc/systemd/system"),
+            base_path=dict(type="str", default="/mnt"),
+            state=dict(type="str", default="present", choices=["present", "absent"]),
+        ),
+        supports_check_mode=True,
     )
 
-    module = AnsibleModule(argument_spec=module_args, supports_check_mode=True)
-
-    mode = module.params["mode"]
-    state = module.params["state"]
-
-    if state == "absent":
+    if module.params["state"] == "absent":
         if not module.params["src_dir"]:
             module.fail_json(msg="Parameter 'src_dir' is required for state 'absent'")
-        changed = remove_existing_mounts(
-            module, module.params["src_dir"], module.params["base_path"]
-        )
-        module.exit_json(changed=changed)
-    elif mode == "single_mount":
-        if not module.params["mount_file"] or not module.params["src_dir"]:
-            module.fail_json(
-                msg="Parameters 'mount_file' and 'src_dir' are required for mode 'single_mount'"
+        return module.exit_json(
+            changed=remove_existing_mounts(
+                module, module.params["src_dir"], module.params["base_path"]
             )
-        process_single_mount(module)
+        )
+
+    if not module.params["mount_file"] or not module.params["src_dir"]:
+        module.fail_json(msg="Parameters 'mount_file' and 'src_dir' are required")
+    process_single_mount(module)
 
 
 if __name__ == "__main__":

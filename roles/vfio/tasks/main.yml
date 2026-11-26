@@ -15,7 +15,7 @@
 
   tags: [extra, vfio]
   when:
-    - os_release_id == "archlinux"
+    - arch_based
     - enable_vfio | default(false)
   block:
     - name: Install required packages
@@ -28,13 +28,13 @@
 
     - name: Detect kernel args
       bootloader_mod:
-        bootloader: "{{ bootloader }}"
+        bootloader: auto
         check_args: "{{ vm_grub_args }}"
       register: vfio_check_result
 
     - name: Modify kernel args for VFIO support
       bootloader_mod:
-        bootloader: "{{ bootloader }}"
+        bootloader: auto
         text_to_add: "{{ vm_grub_args }}"
       when: not vfio_check_result.args_exist
       register: vfio_add_args_result
@@ -45,7 +45,7 @@
       when:
         - vfio_add_args_result is defined
         - vfio_add_args_result.changed
-        - bootloader == "grub"
+        - vfio_add_args_result.bootloader_type == "grub"
       changed_when: false
 
     - name: Create libvirt hooks directory

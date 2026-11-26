@@ -56,7 +56,7 @@
       ansible.builtin.package:
         name: "fuse2"
         state: present
-      when: os_release_id == "archlinux"
+      when: arch_based
 
     - name: Find all AppImages in source directory
       ansible.builtin.find:

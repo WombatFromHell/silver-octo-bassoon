@@ -7,13 +7,29 @@
   loop_control:
     label: "{{ item }}"
 
-# ponytail: derive the unit name from the real (symlink-free) home path;
-# systemd rejects a Where= that traverses a symlink (e.g. /home -> /var/home)
+# `| realpath` evaluates on the controller, so it can hand a remote target a path that
+# does not exist there (Bazzite's /home -> /var/home). Resolve on the target instead:
+# systemd also rejects a Where= that traverses a symlink.
+- name: "Resolve canonical home directories on the target"
+  ansible.builtin.command:
+    cmd: realpath "{{ ansible_facts.getent_passwd[item][4] }}"
+  loop: "{{ mounts_user_container_binds }}"
+  loop_control:
+    label: "{{ item }}"
+  changed_when: false
+  register: mounts_container_home_paths
+
+- name: "Map container-bind users to their canonical home paths"
+  ansible.builtin.set_fact:
+    mounts_container_homes: >-
+      {{ dict(mounts_user_container_binds
+              | zip(mounts_container_home_paths.results | map(attribute='stdout') | map('trim'))) }}
+
 - name: "Resolve canonical container mount unit names"
   ansible.builtin.set_fact:
     mounts_container_units: >-
       {{ mounts_container_units | default({}) | combine({
-        item: ((ansible_facts.getent_passwd[item][4] | realpath) ~ '/.local/share/containers')
+        item: (mounts_container_homes[item] ~ '/.local/share/containers')
                | regex_replace('^/', '') | regex_replace('/', '-') ~ '.mount'
       }) }}
   loop: "{{ mounts_user_container_binds }}"
@@ -25,7 +41,7 @@
 # stop being pulled in by default.target
 - name: "Find stale user-scope container mount units"
   ansible.builtin.find:
-    paths: "{{ ansible_facts.getent_passwd[item][4] | realpath }}/.config/systemd/user"
+    paths: "{{ mounts_container_homes[item] }}/.config/systemd/user"
     patterns: ["*local-share-containers.mount"]
     recurse: true
   loop: "{{ mounts_user_container_binds }}"
@@ -47,6 +63,8 @@
   ansible.builtin.file:
     path: "{{ mounts_base_path }}/data1/user-containers/{{ item }}"
     state: directory
+    owner: "{{ item }}"
+    group: "{{ item }}"
     mode: "0755"
   loop: "{{ mounts_user_container_binds }}"
   loop_control:
@@ -55,10 +73,10 @@
 
 - name: "Ensure container bind target directory exists"
   ansible.builtin.file:
-    path: "{{ ansible_facts.getent_passwd[item][4] | realpath }}/.local/share/containers"
+    path: "{{ mounts_container_homes[item] }}/.local/share/containers"
     state: directory
-    owner: "{{ item }}"
-    group: "{{ item }}"
+    # The mount point shows the source's ownership once started, so ownership
+    # belongs on the source directory above; here only existence/mode is ours.
     mode: "0755"
   loop: "{{ mounts_user_container_binds }}"
   loop_control:
@@ -74,8 +92,8 @@
     mode: "0644"
   vars:
     user_info:
-      # ponytail: realpath so Where= is canonical (systemd rejects /home -> /var/home symlink)
-      home: "{{ ansible_facts.getent_passwd[item][4] | realpath }}"
+      # ponytail: canonical home resolved on the target so Where= is symlink-free
+      home: "{{ mounts_container_homes[item] }}"
     mount_source: "{{ mounts_base_path }}/data1/user-containers/{{ item }}"
   loop: "{{ mounts_user_container_binds }}"
   loop_control:

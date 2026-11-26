@@ -147,7 +147,7 @@
     - name: Re-link via tuckr if any units were missing
       when:
         - dotfiles_enable_result is defined
-        - dotfiles_enable_result.results | selectattr('stdout', 'search', 'Skipping') | list | length > 0
+        - dotfiles_enable_result.results | default([]) | selectattr('stdout', 'search', 'Skipping') | list | length > 0
       ansible.builtin.command: tuckr add -f -y systemd
       register: dotfiles_tuckr_retry
       changed_when: "'linked' in dotfiles_tuckr_retry.stdout | lower"

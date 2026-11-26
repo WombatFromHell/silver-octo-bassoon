@@ -63,7 +63,8 @@ ansible-playbook plays/verify.yml
 Verify roles report 0 changes on second run (critical Ansible best practice):
 
 ```bash
-# Run idempotency test (applies changes, then verifies second run is clean)
+# Run it twice: pass 1 applies, pass 2 must report changed=0
+ansible-playbook tests/test_idempotency.yml
 ansible-playbook tests/test_idempotency.yml
 
 # Via test runner
@@ -74,14 +75,46 @@ ansible-playbook tests/test_idempotency.yml
 ```
 
 **What it does:**
-1. First play: Runs all roles, applies any needed changes
-2. Second play: Runs all roles again
-3. Check play recap: `changed=0` means idempotent, `changed>0` means issues
+1. Run it once: all roles apply their changes
+2. Run it again: Ansible aggregates stats per invocation, so idempotency only shows
+   up across two separate runs
+3. Check the second run's recap: `changed=0` means idempotent, `changed>0` means issues
 
 **How to verify results:**
-- Look at the "PLAY RECAP" line for the second run
+- Look at the "PLAY RECAP" line of the second run
 - `localhost : ok=XX  changed=0  unreachable=0  failed=0` = PASS
 - `localhost : ok=XX  changed=N  unreachable=0  failed=0` = FAIL (N changes detected)
+
+### 5. End-to-End VM Test (`nix run .#test`)
+
+Deploys the roles into a disposable Arch qemu guest, applies the playbook twice, and
+exits non-zero if the second pass reports changes. No root: `/dev/kvm` is world-writable and
+slirp forwards host `127.0.0.1:2222` to the guest, so nothing is exported or privileged.
+
+The guest is pointed at throwaway secrets in `tests/e2e/fixtures/` (mock GPG key, SSH keys,
+vault) via `inventory/host_vars/e2e-arch.yml`, so the gpg/ssh key paths run instead of
+being skipped. Never reuse those files for anything real.
+
+```bash
+nix run .#test                              # idempotency gate (Arch guest)
+nix run .#test -- tests/test_all_roles.yml -e enable_nix=true
+nix run .#test-fedora                       # same gate on Fedora Cloud Base
+nix run .#vm-up                             # boot and leave the VM up for debugging
+nix run .#vm-up-fedora                      # ditto, Fedora guest
+./test.sh e2e                               # same gate via the runner
+```
+
+The guest image is pinned in `flake.nix` (a fixed-output `fetchurl`), so every run tests the
+same bits; each run boots a qcow2 overlay backed by that read-only store path and deletes it
+on exit, so the base can never be mutated. Overlay, seed ISO, ssh key and logs live in
+`/var/mnt/data0/temp/.ansible-root/e2e`. Arch publishes its cloud image nightly, so re-pin
+the url + hash in `flake.nix` when a fresh fetch 404s. The Arch guest runs base's pacman
+path and the Arch-gated roles; `.#test-fedora` boots Fedora **Cloud Base 45** (44 is
+deprecated), where `arch_based` is false, so the non-Arch branches run. Ansible targets
+`/usr/bin/python3.14` there because Fedora 45's own `python3` is 3.15, which the pinned
+ansible-core 2.21.5 cannot run module payloads on. Neither guest is ostree, so the Bazzite
+profile is not exercised: Fedora's published ostree qcow2 (Silverblue/Kinoite) ships no
+credentials at all, so it cannot be logged into.
 
 ## Test Runner
 

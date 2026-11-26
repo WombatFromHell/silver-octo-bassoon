@@ -19,7 +19,7 @@
     - name: Install libva-nvidia-driver on Arch (Flatpak Brave)
       when:
         - install_brave == "flatpak"
-        - os_release_id == "archlinux"
+        - arch_based
         - nvidia_exists | default(false)
       become: true
       ansible.builtin.package:

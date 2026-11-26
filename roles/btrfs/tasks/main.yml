@@ -13,7 +13,7 @@
   become: true
   tags: [extra, btrfs]
   when:
-    - os_release_id == "archlinux"
+    - arch_based
     - enable_btrfs_snapper | default(false)
   vars:
     # User-configurable variables
@@ -77,7 +77,7 @@
 
     - name: Include snapper installation tasks
       ansible.builtin.import_tasks: packages.yml
-      when: os_release_id == "archlinux"
+      when: arch_based
       tags: [extra, btrfs, btrfs_packages]
 
     - name: Include GRUB configuration tasks for snapper rollback support

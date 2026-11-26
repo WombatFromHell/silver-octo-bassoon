@@ -12,7 +12,10 @@ The library consists of the following modules:
 2. `flatpak_manage.py` - Flatpak application management
 3. `systemd_mount.py` - Systemd mount unit management
 4. `tuckr_manage.py` - Tuckr-based dotfile management
-5. `main.py` - Example/demonstration module
+
+Modules carry no `#!` shebang on purpose: a `#!/usr/bin/python3` shebang makes
+ansible-core resolve the interpreter as `python3` and ignore `ansible_python_interpreter`,
+so the host's pinned interpreter (see `inventory/`) would not be used.
 
 ## Module Details
 
@@ -33,19 +36,20 @@ This module manages kernel command-line parameters in various bootloader configu
 
 #### Architecture
 
-The module uses a strategy pattern to handle different bootloader types:
+One `CMDLINE` map keys each bootloader type to its config file and the line its parameters live on; one
+`_apply_token` operation is shared by all formats:
 
 - **systemd-boot**: Modifies `options` lines in entry configuration files
 - **refind**: Updates kernel parameters in refind entry descriptions
 - **GRUB**: Modifies `GRUB_CMDLINE_LINUX` and `GRUB_CMDLINE_LINUX_DEFAULT` variables
+- **limine**: Modifies the `initrd=`/`kernel=` entry line in limine config
 
 #### Parameters
 
 - `text_to_add`: String to add to kernel command line
 - `text_to_remove`: String to remove from kernel command line
-- `detect_only`: Only detect bootloader type without making changes
 - `check_args`: Check if specific kernel arguments exist
-- `bootloader`: Specify bootloader type ('auto', 'systemd-boot', 'refind', 'grub')
+- `bootloader`: Specify bootloader type ('auto', 'systemd-boot', 'refind', 'grub', 'limine')
 - `config_file`: Custom configuration file path
 
 #### Return Values
@@ -83,8 +87,6 @@ The module follows an idempotent design pattern:
 
 - `packages`: List of Flatpak application IDs to manage
 - `scope`: Installation scope ('user' or 'system')
-- `remote`: Flatpak remote repository (default: 'flathub')
-- `state`: Desired state ('present' or 'absent')
 - `remove_extra`: Remove packages not in the desired list
 - `skip_packages`: List of packages to exclude from removal
 
@@ -106,32 +108,28 @@ This module manages systemd mount and automount unit files, particularly for sys
 #### Key Features
 
 - **Multi-file Type Support**: Handles .mount, .automount, and .swap unit files
-- **OS-Specific Path Handling**: Supports different operating system configurations (Bazzite, Arch, CachyOS)
+- **Base-path Rewriting**: Rewrites `Where=` and the unit name to the caller-supplied `base_path` (e.g. `/var/mnt` on Bazzite)
 - **Device Validation**: Checks if mount devices exist before enabling units
 - **Unit Management**: Manages enabling and starting of systemd units
-- **Backup and Restoration**: Removes existing mount units before applying new ones
+- **Stale-unit Removal**: Removes only the units its own templates would produce; a unit that already matches its template is left in place
 - **Single and Bulk Operations**: Supports processing individual units or all units in a directory
 
 #### Architecture
 
-The module uses different processing paths based on the operation mode:
+One processing path per call, selected by `state`:
+- `state: present` + `mount_file`: renders and installs one unit
+- `state: absent` + `src_dir`: stops, disables, and unlinks every unit built from that directory
 
-- `all`: Processes all mount/automount/swap files in a source directory
-- `single_mount`: Processes a specific mount file
-- `single_swap`: Processes a specific swap file
-
-For Bazzite systems, the module transforms paths from `/mnt/` to `/var/mnt/` in unit files.
+The caller supplies `base_path`; the module detects no OS itself. A unit whose `Where=` falls
+under `base_path` is rewritten and renamed to match it (`mnt-data0.mount` -> `var-mnt-data0.mount`).
 
 #### Parameters
 
-- `src`: Source directory for bulk operations
-- `src_dir`: Source directory for single file operations
+- `src_dir`: Source directory of unit templates (also the bulk removal scope)
 - `mount_file`: Specific mount file to process
-- `swap_file`: Specific swap file to process
+- `state`: `present` (default) installs, `absent` removes
 - `dst`: Destination directory (default: `/etc/systemd/system`)
-- `os_type`: Target operating system type
-- `state`: Desired state ('present' or 'absent')
-- `mode`: Operation mode ('all', 'single_mount', 'single_swap')
+- `base_path`: Base path units are mounted under (default: `/mnt`)
 
 #### Return Values
 
@@ -147,9 +145,9 @@ This module manages dotfile configurations using the Tuckr tool, which appears t
 
 #### Key Features
 
-- **Idempotent Operations**: Ensures dotfiles are properly managed without duplication
-- **Conflict Resolution**: Handles file conflicts when installing dotfiles
-- **Backup Support**: Creates backups of conflicting files before overwriting
+- **Registry-driven Idempotency**: `tuckr status --json` decides whether work is needed; the module does not inspect symlinks
+- **Conflict Handling**: Conflicting targets are reported from tuckr's own status output
+- **Backup and Restore**: Moves conflicting files aside before a forced add, and puts them back if the backup or the add fails
 - **Force Operations**: Supports forced installation that overwrites existing files
 - **Tuckr Integration**: Directly interfaces with the Tuckr command-line tool
 
@@ -157,15 +155,14 @@ This module manages dotfile configurations using the Tuckr tool, which appears t
 
 The module wraps Tuckr CLI commands with Ansible integration:
 
-- For `state=present`: Uses `tuckr add` to install dotfiles
-- For `state=absent`: Uses `tuckr rm` to remove dotfiles
+- Runs `tuckr add` for the named group; conflicting targets are moved aside first, and a failed
+  backup or a failed add fails the module. `conflicts` lists what was moved aside
 - Implements conflict detection and resolution logic
 - Provides backup functionality before forced operations
 
 #### Parameters
 
 - `name`: Name of the tuckr package/dotfile set to manage
-- `state`: Desired state ('present' or 'absent')
 - `force`: Whether to force installation (overwrite conflicting files)
 - `backup`: Whether to backup conflicting files before force operations
 
@@ -173,14 +170,7 @@ The module wraps Tuckr CLI commands with Ansible integration:
 
 - `changed`: Whether any changes were made
 - `conflicts`: List of files that would conflict during installation
-- `stdout`/`stderr`: Output from tuckr commands
-- `rc`: Return code from tuckr commands
-
-### 5. `main.py` - Example Module
-
-#### Purpose
-
-This serves as a simple demonstration module with a basic "Hello World" implementation. It likely serves as a template for new module development.
+- `msg`: Human-readable description of what happened
 
 ## Common Design Patterns
 
@@ -260,7 +250,6 @@ graph TD
         B[flatpak_manage.py]
         C[systemd_mount.py]
         D[tuckr_manage.py]
-        E[main.py]
     end
 
     subgraph "External Dependencies"
@@ -299,14 +288,12 @@ graph TD
     D --> M
     D --> J
 
-    E --> P
 
     F --> P
     G --> A
     G --> B
     G --> C
     G --> D
-    G --> E
 ```
 
 ## Security Considerations

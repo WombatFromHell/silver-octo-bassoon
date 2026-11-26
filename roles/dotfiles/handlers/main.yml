@@ -14,17 +14,11 @@
 - name: Fix yazi tasks on ostree
   when: os_release_id == "bazzite"
   become: true
-  vars:
-    this_uid: "{{ ansible_facts.user_uid }}"
-    this_gid: "{{ ansible_facts.user_gid }}"
   ansible.builtin.file:
-    path: "/var/.Trash-{{ this_uid }}"
+    path: "/var/.Trash-{{ ansible_facts.user_uid }}"
     state: directory
     mode: "0755"
     owner: "{{ ansible_facts.user_id }}"
-  register: dotfiles_fix_yazi_result
-  ignore_errors: true
-  changed_when: dotfiles_fix_yazi_result.rc is defined and dotfiles_fix_yazi_result.rc == 0
   listen: fix_yazi_tasks
 
 - name: Refresh fish plugins

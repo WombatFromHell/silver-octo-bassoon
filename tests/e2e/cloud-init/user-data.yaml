@@ -1,0 +1,22 @@
+#cloud-config
+users:
+  - name: ansible
+    groups: wheel
+    shell: /bin/bash
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    # tests/e2e/vm.sh substitutes the generated pubkey here.
+    ssh_authorized_keys:
+      - @SSH_KEY@
+
+# Ansible needs passwordless sudo before the playbook starts. The handler binaries
+# (fc-cache, update-desktop-database) come from here, not from base's pacman task, which
+# is gated on `arch_based` and therefore skipped on the Fedora guest.
+# vm.sh grows the overlay to 8G; this grows the root filesystem to match.
+resize_rootfs: true
+packages:
+  - sudo
+  - fontconfig
+  - desktop-file-utils
+  # Fedora 45's own python3 is 3.15, which ansible-core 2.21.5 cannot run payloads on;
+  # Fedora 45 ships python3.14 separately (Ansible targets it, see host_vars/e2e-fedora.yml).
+  - python3.14

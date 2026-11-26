@@ -2,24 +2,61 @@
 # Fact-gathering role - always runs, even in --check mode
 # All tasks use check_mode: false since they only read system state
 
+- name: Read the target's os-release
+  check_mode: false
+  tags: [always, facts]
+  ansible.builtin.slurp:
+    src: /etc/os-release
+  register: system_facts_os_release
+
 - name: Set OS release facts
   check_mode: false
   tags: [always, facts]
   ansible.builtin.set_fact:
-    os_release_id: "{{ ansible_facts.lsb.id | default(ansible_facts['distribution'], true) | lower }}"
+    # A lookup()/`| realpath` expression evaluates on the controller, so the target's own
+    # file is slurped instead — the controller may be a different distro than the target.
+    os_release_id: "{{
+      system_facts_os_release.content | b64decode |
+      regex_search('^ID=(.*)$', '\\1', multiline=True) | default([''], true) | first |
+      default(ansible_facts.lsb.id | default(ansible_facts['distribution'], true), true) | trim('\"') | lower
+    }}"
+    os_release_like: "{{
+      system_facts_os_release.content | b64decode |
+      regex_search('^ID_LIKE=(.*)$', '\\1', multiline=True) | default([''], true) | first |
+      default('', true) | trim('\"') | lower
+    }}"
     os_variant_id: "{{
-      lookup('file', '/etc/os-release') |
-      regex_search('^VARIANT_ID=(.*)$', '\\1', multiline=True) | first |
-      default(ansible_facts.lsb.id | default(ansible_facts['distribution'], true) | lower, true) | lower
-      }}"
+      system_facts_os_release.content | b64decode |
+      regex_search('^VARIANT_ID=(.*)$', '\\1', multiline=True) | default([''], true) | first |
+      default(ansible_facts.lsb.id | default(ansible_facts['distribution'], true), true) | trim('\"') | lower
+    }}"
 
+- name: Flag Arch-based distributions
+  check_mode: false
+  tags: [always, facts]
+  ansible.builtin.set_fact:
+    # Arch ships ID=arch, CachyOS ID=cachyos with ID_LIKE=arch; the roles gate on the
+    # family, not the spelling. `os_release_id == "archlinux"` never matched either.
+    arch_based: "{{ 'arch' in (os_release_id ~ ',' ~ os_release_like) }}"
+
+- name: Resolve home directory on the target
+  check_mode: false
+  tags: [always, facts]
+  ansible.builtin.command:
+    cmd: realpath "{{ ansible_facts['env']['HOME'] }}"
+  register: system_facts_home
+  changed_when: false
+  when: ansible_facts['env']['HOME'] is defined
+
+# `| realpath` evaluates on the controller, which can differ from the target
+# (Bazzite's /home -> /var/home symlink would hand a plain Fedora host a path it
+# does not have).
 - name: Set home directory fact
   check_mode: false
   tags: [always, facts]
   ansible.builtin.set_fact:
-    home_realpath: "{{ ansible_facts['env']['HOME'] | realpath }}"
+    home_realpath: "{{ system_facts_home.stdout | trim }}"
   when: ansible_facts['env']['HOME'] is defined
-
 - name: Gather NVIDIA driver facts
   check_mode: false
   tags: [always, facts]

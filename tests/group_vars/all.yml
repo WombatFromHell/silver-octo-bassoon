@@ -5,8 +5,10 @@
 # Common test settings
 test_mode: true
 
-# Home directory (will be overridden by system_facts if gather_facts: true)
-home_realpath: "{{ ansible_facts['env']['HOME'] | default('/tmp/test-home', true) | realpath }}"
+# Home directory (overridden by system_facts, which resolves it on the target;
+# `| realpath` here would run on the controller and hand a remote host a path
+# it does not have)
+home_realpath: "{{ ansible_facts['env']['HOME'] | default('/tmp/test-home', true) }}"
 
 # Skip destructive operations in tests
 skip_destructive: true
@@ -28,5 +30,5 @@ dotfiles_root: "{{ project_root }}/files/dotfiles"
 vault_file: "{{ support_dir }}/gpg_vault.yml"
 gnupg_key_dir: "{{ support_dir }}/.ssh/gnupg-keys"
 ssh_key_dir: "{{ support_dir }}/.ssh"
-scripts_dir: "{{ ansible_facts['env']['HOME'] | realpath }}/.local/bin/scripts"
-pipewire_dir: "{{ ansible_facts['env']['HOME'] | realpath }}/.config/pipewire"
+scripts_dir: "{{ ansible_facts['env']['HOME'] }}/.local/bin/scripts"
+pipewire_dir: "{{ ansible_facts['env']['HOME'] }}/.config/pipewire"

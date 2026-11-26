@@ -1,19 +1,19 @@
 ---
 - name: GPG and SSH key install and setup
   tags: [extra, dotfiles, dotfiles_gpg]
-  when: vault_file is defined
+  # Every task below reads controller-side secret files, which a remote target cannot
+  # see; there is nothing to install when they are absent.
+  when:
+    - vault_file is defined
+    - lookup('fileglob', vault_file) | length > 0
+    - lookup('fileglob', gnupg_key_dir ~ '/public-key.asc') | length > 0
+    - lookup('fileglob', ssh_key_dir ~ '/id_rsa') | length > 0
   block:
-    - name: Check if vault file exists
-      ansible.builtin.stat:
-        path: "{{ vault_file }}"
-      register: dotfiles_vault_stat
-
     - name: Load GPG secrets from vault
       ansible.builtin.include_vars:
         file: "{{ vault_file }}"
         name: dotfiles_secrets
       no_log: true
-      when: dotfiles_vault_stat.stat.exists
 
     - name: Ensure GPG directory exists
       ansible.builtin.file:
@@ -21,9 +21,19 @@
         state: directory
         mode: "0700"
 
+    # gpg runs on the target, so the key material has to be there, not on the controller.
+    - name: Copy GPG key material to the target
+      ansible.builtin.copy:
+        src: "{{ gnupg_key_dir }}/{{ item }}"
+        dest: "{{ home_realpath }}/.gnupg/{{ item }}"
+        mode: "0600"
+      loop: ["public-key.asc", "private-key.asc"]
+      loop_control:
+        label: "{{ item }}"
+
     - name: Get fingerprint of public key file
       ansible.builtin.command: >
-        gpg --show-keys "{{ gnupg_key_dir }}/public-key.asc"
+        gpg --show-keys "{{ home_realpath }}/.gnupg/public-key.asc"
       register: dotfiles_public_key_info
       changed_when: false
 
@@ -49,7 +59,7 @@
 
     - name: Import public key (if not present)
       ansible.builtin.command: >
-        gpg --import "{{ gnupg_key_dir }}/public-key.asc"
+        gpg --import "{{ home_realpath }}/.gnupg/public-key.asc"
       when:
         - dotfiles_public_key_fingerprint is defined
         - dotfiles_check_public_key is defined
@@ -69,7 +79,7 @@
       ansible.builtin.command: >
         gpg --batch --pinentry-mode loopback
         --passphrase-fd 0 --import
-        "{{ gnupg_key_dir }}/private-key.asc"
+        "{{ home_realpath }}/.gnupg/private-key.asc"
       args:
         stdin: "{{ dotfiles_secrets.gpg_passphrase }}"
       when:

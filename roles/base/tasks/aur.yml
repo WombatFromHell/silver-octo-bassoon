@@ -1,6 +1,9 @@
 ---
 - name: AUR package management
   tags: [core, aur]
+  # Everything here exists to build AUR packages; with none to build, skip it (the
+  # helper install needs git + makepkg, which a bare Arch guest does not have).
+  when: aur_packages | default([]) | length > 0
   block:
     - name: Create build user for AUR packages
       tags: aur_build_user
@@ -19,6 +22,15 @@
             create: true
             mode: "0440"
             validate: "visudo -cf %s"
+
+    # makepkg clones from AUR, so git is a prerequisite the helper build never declared
+    # (Arch's `base` group does not ship it). pacman.yml already refreshed the cache.
+    - name: Install git for AUR builds
+      tags: aur_helper_install
+      become: true
+      ansible.builtin.package:
+        name: git
+        state: present
 
     - name: Install AUR helper if not present
       tags: aur_helper_install
@@ -48,7 +60,6 @@
       changed_when:
         - "'already up to date' not in base_aur_install.stdout"
         - "'there is nothing to do' not in base_aur_install.stdout"
-      when: aur_packages | length > 0
 
     - name: Update existing AUR packages
       tags: aur_update

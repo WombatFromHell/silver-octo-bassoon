@@ -5,7 +5,7 @@
   block:
     - name: Look for rEFInd
       when:
-        - os_release_id == "archlinux"
+        - arch_based
         - kernel_args is defined and kernel_args | trim != ""
         - "'refind' in ansible_cmdline"
       block:
@@ -24,7 +24,7 @@
 
     - name: Look for GRUB
       when:
-        - os_release_id == "archlinux"
+        - arch_based
         - kernel_args is defined and kernel_args | trim != ""
       block:
         - name: Check if /etc/default/grub exists
@@ -43,7 +43,7 @@
 
     - name: Look for Limine
       when:
-        - os_release_id == "archlinux"
+        - arch_based
         - kernel_args is defined and kernel_args | trim != ""
       block:
         - name: Check if /etc/default/limine exists
@@ -82,7 +82,7 @@
 
     - name: Add kernel args to systemd-boot entries
       when:
-        - os_release_id == "archlinux"
+        - arch_based
         - kernel_args is defined and kernel_args | trim != ""
         - is_systemd_boot | default(false)
       bootloader_mod:

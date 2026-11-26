@@ -11,14 +11,10 @@
 - name: Configure dotfiles using tuckr - '{{ program_name }}'
   tuckr_manage:
     name: "{{ program_name }}"
-    state: present
     force: "{{ force_tuckr_overwrite | default(false) }}"
     backup: "{{ tuckr_backup_conflicts | default(true) }}"
   when: dotfiles_check_program.rc == 0
   register: dotfiles_tuckr_result
-  failed_when: >
-    dotfiles_tuckr_result is failed and
-    not (force_tuckr_overwrite | default(false) and 'conflicts' in dotfiles_tuckr_result)
   notify: "{{ program_handlers[program_name] | default(omit) }}"
   vars:
     program_handlers:

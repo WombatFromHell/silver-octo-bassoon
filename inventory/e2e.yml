@@ -1,0 +1,27 @@
+---
+# Disposable qemu guest started by tests/e2e/vm.sh (nix run .#test).
+# slirp forwards host 127.0.0.1:2222 -> guest :22, so no root and no port export.
+# shares the host network namespace, so 127.0.0.1:2222 is reachable from here.
+all:
+  children:
+    e2e:
+      hosts:
+        e2e-arch:
+          ansible_connection: ssh
+          ansible_host: 127.0.0.1
+          ansible_port: 2222
+          ansible_user: ansible
+          ansible_ssh_private_key_file: "{{ lookup('env', 'E2E_WORK') }}/e2e_key"
+          # Pin the interpreter so the guest's python is never guessed; ansible-core
+          # 2.21.1 only breaks on 3.15 (see inventory/hosts.yml).
+          ansible_python_interpreter: /usr/bin/python3
+        # Same guest shape, Fedora Cloud Base. Only one VM runs at a time, so it shares :2222.
+        # Fedora 45's python3 is 3.15, which ansible-core 2.21.5 payloads cannot run on
+        # (dataclasses._is_type is gone there); the guest installs python3.14.
+        e2e-fedora:
+          ansible_connection: ssh
+          ansible_host: 127.0.0.1
+          ansible_port: 2222
+          ansible_user: ansible
+          ansible_ssh_private_key_file: "{{ lookup('env', 'E2E_WORK') }}/e2e_key"
+          ansible_python_interpreter: /usr/bin/python3.14

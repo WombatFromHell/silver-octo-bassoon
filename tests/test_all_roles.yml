@@ -4,8 +4,9 @@
 # Usage: ansible-playbook tests/test_all_roles.yml --check
 
 - name: Smoke test all roles
-  hosts: localhost
-  connection: local
+  # target_hosts/target_connection default to the dev machine; tests/e2e/vm.sh points them at a VM.
+  hosts: "{{ target_hosts | default('localhost') }}"
+  connection: "{{ target_connection | default('local') }}"
   gather_facts: true
 
   vars_files:
@@ -14,7 +15,10 @@
   vars:
     # Test-specific variables (overrides group_vars/all.yml)
     # Minimal config for smoke testing
-    base_packages: []
+    # Handler binaries: base's pacman task installs these before handlers flush.
+    base_packages:
+      - fontconfig
+      - desktop-file-utils
     aur_packages: []
     enable_flatpak: false
     enable_btrfs_snapper: false

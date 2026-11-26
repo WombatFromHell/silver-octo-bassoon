@@ -14,7 +14,8 @@
         path: "{{ scripts_dir }}"
         src: "{{ dotfiles_root }}/Configs/scripts"
         state: link
-      when: dotfiles_root is defined
+      # The source is controller-side and optional (private scripts are not committed).
+      when: dotfiles_root is defined and lookup('fileglob', dotfiles_root ~ '/Configs/scripts') | length > 0
 
     - name: Check if niri is installed
       ansible.builtin.shell:
@@ -87,7 +88,6 @@
     - name: Remove stale niri-watcher link when niri not installed
       when: dotfiles_niri_in_path.rc != 0
       become: true
-      changed_when: "{{ not (ansible_check_mode | bool) }}"
       ansible.builtin.file:
         path: /usr/local/bin/niri-watcher
         state: absent
@@ -220,8 +220,16 @@
       notify: update_desktop_database
       check_mode: false
 
-- name: Install squashfs actions desktop file
+- name: Check whether KDE is installed
   tags: [extra, dotfiles, dotfiles_scripts]
+  ansible.builtin.stat:
+    path: /usr/bin/kbuildsycoca5
+  register: dotfiles_kde_builder
+
+- name: Install squashfs actions desktop file
+  # kio service menus are meaningless without KDE, and its cache builder is the
+  # handler this block notifies.
+  when: dotfiles_kde_builder.stat.exists
   block:
     - name: Ensure kio servicemenus directory exists
       ansible.builtin.file:
@@ -229,7 +237,6 @@
         state: directory
         mode: "0755"
         recurse: true
-
     - name: Check if squashfs-actions.desktop already exists
       ansible.builtin.stat:
         path: "{{ home_realpath }}/.local/share/kio/servicemenus/squashfs-actions.desktop"
