@@ -12,7 +12,7 @@ source "${SCRIPT_DIR}/squish-common.sh"
 # CONSTANTS
 #######################################
 
-declare -r VERSION="1.6.9"
+declare -r VERSION="1.6.10"
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 
@@ -26,6 +26,9 @@ declare -ra BASE_UNSQUASHFS_ARGS=(
 
 declare -i IGNORE_CHECKSUM=0
 declare -i PIPE_MODE=0
+# -v: the tool's own stdout/stderr reach the terminal instead of the dialog
+# pipeline, which can drop output the run never shows.
+declare -i VERBOSE=0
 declare INPUT_FILE=""
 declare OUTPUT_DIR=""
 
@@ -64,7 +67,9 @@ list_archive() {
 # files to extract.
 extract_backend_args() {
   BACKEND_ARGS=(unsquashfs "${BASE_UNSQUASHFS_ARGS[@]}")
-  if [[ $RENDERER != cli ]]; then
+  # Only the percentage flag differs per renderer; -v leaves unsquashfs to print
+  # its own progress, so there is nothing to route.
+  if [[ $RENDERER != cli && $VERBOSE -eq 0 ]]; then
     BACKEND_ARGS+=(-percentage)
   fi
   BACKEND_ARGS+=(-d "$OUTPUT_DIR" "$INPUT_FILE")
@@ -119,6 +124,10 @@ parse_arguments() {
     --pipe)
       shift
       ;;
+    -v | --verbose)
+      VERBOSE=1
+      shift
+      ;;
     -o | --output)
       if is_option_value "${2:-}"; then
         OUTPUT_DIR="$2"
@@ -165,6 +174,7 @@ parse_arguments() {
       echo "Options:"
       echo "  -o, --output <dir>    Specify extraction directory (default: archive stem)"
       echo "  -y, --yes             Skip checksum verification errors"
+  echo "  -v, --verbose     Show the tool's own output instead of routing progress into a dialog"
       echo "  --pipe                Machine-readable mode: progress lines to stdout (bare percentages and 'phase <name>' markers), logs to stderr"
       echo "  --cancel            Stop the run holding an archive; with no archive, stop the single run in flight"
       echo "  -h, --help            Show this help message"
@@ -236,7 +246,9 @@ main() {
   fi
 
   extract_backend_args
-  if [[ $RENDERER != pipe ]]; then
+  if [[ $VERBOSE -eq 1 ]]; then
+    log info "Verbose: no '$RENDERER' dialog, unsquashfs output goes to the terminal."
+  elif [[ $RENDERER != pipe ]]; then
     log info "Rendering extraction with '$RENDERER'..."
   fi
   if [[ $PROGRESS_PIPE -eq 1 ]]; then

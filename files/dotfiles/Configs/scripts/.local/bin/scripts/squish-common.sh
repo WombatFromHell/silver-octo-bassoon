@@ -116,7 +116,11 @@ dialog_args() {
 # this run: bare percentages in pipe mode, a GUI gauge otherwise.
 show_progress() {
   local title="$1" text="$2"
-  case "${RENDERER:-}" in
+  # -v answers with the plain path: the tool keeps its own stdout/stderr, so
+  # nothing it printed is dropped by the dialog pipeline.
+  local mode="${RENDERER:-}"
+  [[ "${VERBOSE:-0}" -eq 1 ]] && mode=cli
+  case "$mode" in
   pipe)
     pipe_progress "${BACKEND_ARGS[@]}"
     ;;

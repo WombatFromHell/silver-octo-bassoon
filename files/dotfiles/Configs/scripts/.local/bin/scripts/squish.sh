@@ -12,7 +12,7 @@ source "${SCRIPT_DIR}/squish-common.sh"
 # CONSTANTS
 #######################################
 
-declare -r VERSION="1.6.9"
+declare -r VERSION="1.6.10"
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 
@@ -23,6 +23,7 @@ declare -ra BASE_MKSQUASHFS_ARGS=(
   -b 1M
   -keep-as-directory
   -no-xattrs
+  -noappend
 )
 
 #######################################
@@ -36,6 +37,9 @@ declare -i ASK_BUILD=0
 declare COMPRESSION_LEVEL=19
 declare -i PIPE_MODE=0
 declare -i FORCE=0
+# -v: the tool's own stdout/stderr reach the terminal instead of the dialog
+# pipeline, which can drop output the run never shows.
+declare -i VERBOSE=0
 declare -i KIO_MODE=0
 declare -i OPEN_MOUNT=0
 declare -i PRINT_MOUNTPOINT=0
@@ -448,6 +452,11 @@ unmount_archive() {
 compress_backend_args() {
   BACKEND_ARGS=(mksquashfs "${SOURCES[@]}" "$OUTPUT_FILE" "${BASE_MKSQUASHFS_ARGS[@]}"
     -Xcompression-level "$COMPRESSION_LEVEL")
+  # -v leaves mksquashfs to print its own progress, so there is nothing to route.
+  if [[ $VERBOSE -eq 1 ]]; then
+    BACKEND_ARGS+=(-progress)
+    return
+  fi
   case "$RENDERER" in
   pipe)
     BACKEND_ARGS+=(-percentage)
@@ -465,7 +474,26 @@ compress_backend_args() {
 # OUTPUT FILENAME RESOLUTION
 #######################################
 
+# Usage: report_collision <text> [fatal:0|1]
+# The collision has to be said where the run can be seen: a window for a GUI run,
+# which has no terminal to read the log from, and a log line otherwise.
+report_collision() {
+  if [[ $RENDERER == yad ]]; then
+    if [[ ${2:-0} -eq 1 ]]; then
+      yad --error --title="SquashFS Archival" --text="$1" --button="Exit:0" || true
+    else
+      yad --warning --title="SquashFS Archival" --text="$1" --button="Continue:0" || true
+    fi
+  elif [[ ${2:-0} -eq 1 ]]; then
+    log error "$1"
+  else
+    log warn "$1"
+  fi
+  return 0
+}
+
 determine_output_filename() {
+  local conflict=""
   if [[ -z $OUTPUT_FILE ]]; then
     local first_source_basename
     first_source_basename=$(basename "${SOURCES[0]}")
@@ -477,6 +505,7 @@ determine_output_filename() {
 
     if [[ -n $OUTPUT_FILE && -e $OUTPUT_FILE ]]; then
       log info "Conflict detected: '$OUTPUT_FILE' already exists."
+      conflict="An archive named '$OUTPUT_FILE' already exists."
     fi
 
     if [[ -z $OUTPUT_FILE || -e $OUTPUT_FILE ]]; then
@@ -487,6 +516,8 @@ determine_output_filename() {
         new_file="archive-${date_stamp}-${counter}.sqsh"
         if [[ ! -e $new_file ]]; then
           OUTPUT_FILE="$new_file"
+          [[ -n $conflict ]] && conflict="$conflict
+This build writes to '$new_file' instead."
           break
         fi
         ((counter++))
@@ -497,6 +528,9 @@ determine_output_filename() {
   OUTPUT_FILE="$(realpath -m "$OUTPUT_FILE")"
   log info "Output file: '$OUTPUT_FILE'"
   log info "Sources: ${SOURCES[*]}"
+  if [[ -n $conflict ]]; then
+    report_collision "$conflict"
+  fi
 }
 
 #######################################
@@ -605,6 +639,10 @@ parse_arguments() {
       SKIP_VERIFY=1
       shift
       ;;
+    -v | --verbose)
+      VERBOSE=1
+      shift
+      ;;
     -f | --force)
       FORCE=1
       shift
@@ -674,6 +712,7 @@ parse_arguments() {
       echo " -y, --skip-verify Skip SHA-256 verification before mounting"
       echo " -f, --force     Remove stale trackers / tolerate missing ones on mount & unmount"
       echo " -k, --kio       KIO service-menu mode: args are file:// URIs; multi-source output uses 'archive-*' naming"
+  echo " -v, --verbose     Show the tool's own output instead of routing progress into a dialog"
       echo " --open          With -m: show the mounts folder in the desktop's file manager"
       echo " --print-mountpoint  With -m: print the new mountpoint alone on stdout, logs to stderr"
       echo " --cancel          Stop the run holding an archive; with no archive, stop the single run in flight"
@@ -779,10 +818,21 @@ main() {
     exit 1
   fi
 
+  # An existing archive is never appended to: refuse before anything is built, so
+  # an archive the user pointed -o at survives byte for byte.
+  if [[ -e $OUTPUT_FILE ]]; then
+    report_collision "The archive '$OUTPUT_FILE' already exists.
+squish does not append to an existing archive.
+Pick another name, or delete '$OUTPUT_FILE' first." 1
+    exit 1
+  fi
+
   local exit_code=0
 
   compress_backend_args
-  if [[ $RENDERER != pipe ]]; then
+  if [[ $VERBOSE -eq 1 ]]; then
+    log info "Verbose: no '$RENDERER' dialog, mksquashfs output goes to the terminal."
+  elif [[ $RENDERER != pipe ]]; then
     log info "Rendering compression with '$RENDERER'..."
   fi
   show_progress "SquashFS Archival" "Compressing to ${OUTPUT_FILE}..." || exit_code=$?
