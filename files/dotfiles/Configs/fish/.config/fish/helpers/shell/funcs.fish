@@ -24,17 +24,17 @@ function bootstrap_fisher
     return 0
 end
 
-alias yazi='env YAZI_NO_SESSION=1 command yazi'
+alias yazi='command yazi'
 alias yz='yazi'
 
 function yy -d "Yazi with cwd tracking on exit"
     set -l tmp (mktemp -t "yazi-cwd.XXXXXX")
-    yz --cwd-file=$tmp $argv
-    set cwd (cat -- $tmp)
-    if test -n "$cwd" -a "$cwd" != "$PWD"
-        cd -- "$cwd"
+    yazi --cwd-file=$tmp $argv
+    if read -z cwd <$tmp; and test -n "$cwd"; and test "$cwd" != "$PWD"
+        builtin cd -- "$cwd"
     end
     rm -f -- $tmp
+    set -q TMUX; and tmux set-option -pu @yazi_cwd # clear stale value
 end
 
 function to_clip

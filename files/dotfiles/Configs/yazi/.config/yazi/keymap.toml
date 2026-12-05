@@ -79,17 +79,21 @@ on = ["M", "T"]
 run = "plugin gvfs -- automount-when-cd --disabled"
 desc = "Disable automount when cd to device under cwd"
 
-
+# Named my-clipboard: yazi's built-in preset plugin "clipboard" shadows plugins/clipboard.yazi (yazi #4280)
 [[mgr.prepend_keymap]]
-on = "y"
-run = [
-  "yank",
-  'plugin clipboard -- --action=copy --notify-unknown-display-server',
-]
+on  = "y"
+run = [ "yank", 'plugin my-clipboard -- --action=copy' ]
+desc = "Yank selected files (copy)"
+
+# Keep behaviour consistent with cut
+[[mgr.prepend_keymap]]
+on  = "x"
+run = [ "yank --cut", 'plugin my-clipboard -- --action=copy' ]
+desc = "Yank selected files (cut)"
 
 [[mgr.prepend_keymap]]
 on = "<C-p>"
-run = ['plugin clipboard -- --action=paste']
+run = ['plugin my-clipboard -- --action=paste']
 
 [[mgr.prepend_keymap]]
 on = ["n", "b"]

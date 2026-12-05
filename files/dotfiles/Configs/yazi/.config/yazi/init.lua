@@ -28,3 +28,14 @@ Status:children_add(function()
 		" ",
 	})
 end, 500, Status.RIGHT)
+
+-- Publish the active tab's cwd to a tmux pane option whenever it changes
+local function publish()
+	if not os.getenv("TMUX") then
+		return
+	end
+	Command("tmux"):arg("set-option"):arg("-p"):arg("@yazi_cwd"):arg(tostring(cx.active.current.cwd)):spawn()
+end
+
+ps.sub("cd", publish)
+ps.sub("tab", publish) -- keep it correct when switching tabs
