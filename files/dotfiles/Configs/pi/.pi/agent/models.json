@@ -1,13 +1,9 @@
 {
   "providers": {
     "strata": {
-      "baseUrl": "http://127.0.0.1:9932/v1",
+      "baseUrl": "http://127.0.0.1:9933/v1",
       "api": "openai-completions",
       "apiKey": "strata",
-      "compat": {
-        "supportsDeveloperRole": false,
-        "supportsReasoningEffort": true
-      },
       "models": [
         {
           "id": "strata",

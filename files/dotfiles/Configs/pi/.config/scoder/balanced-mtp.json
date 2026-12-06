@@ -1,0 +1,42 @@
+{
+  "exe": "component:strata-q4-lite/strata-q4-lite",
+  "args": [
+    "--model",
+    "/var/mnt/data0/strata/models/qwen4-35b-a3b/Qwen4-35B-A3B-Balanced.strata",
+    "--ple-gguf",
+    "/var/mnt/data0/strata/models/qwen4-35b-a3b/Qwen4-35B-A3B-PLE-Q4.gguf",
+    "--max-ctx",
+    "131072",
+    "--kv",
+    "int8",
+    "--vram-reserve",
+    "2048"
+  ],
+  "cwd": "/var/mnt/data0/temp/Strata/terminal",
+  "tokenizer": "/var/mnt/data0/strata/packs/qwen4-35b-a3b-balanced/tokenizer",
+  "model_name": "qwen4-35b-a3b-balanced",
+  "arch": "qwen4exp_q4_lite",
+  "log": "/home/josh/.config/scoder/balanced-mtp.log",
+  "lib_dirs": [],
+  "port": 9933,
+  "drafting": "off",
+  "effort": "high",
+  "thinking": "on",
+  "backend": "hip",
+  "qwen4_mtp": "/var/mnt/data0/strata/models/qwen4-35b-a3b/Qwen4-35B-A3B-MTP.strata",
+  "qwen4_mtp_mode": "auto",
+  "gpu": 0,
+  "gpus_asked": true,
+  "shape_title": "Qwen Qwen4-35B-A3B",
+  "args_written": [
+    "--model",
+    "/var/mnt/data0/strata/models/qwen4-35b-a3b/Qwen4-35B-A3B-Balanced.strata",
+    "--ple-gguf",
+    "/var/mnt/data0/strata/models/qwen4-35b-a3b/Qwen4-35B-A3B-PLE-Q4.gguf",
+    "--max-ctx",
+    "131072",
+    "--kv",
+    "q4_0"
+  ],
+  "state_epoch": 1
+}

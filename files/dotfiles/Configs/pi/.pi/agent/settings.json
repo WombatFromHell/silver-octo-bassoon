@@ -1,1 +1,32 @@
-{"packages":["npm:pi-better-edit","npm:@dietrichgebert/ponytail","npm:pi-vcc-codemode","npm:pi-ketch","npm:pi-graft","git:github.com/NVlabs/SoL-Pi","npm:@stagefright5/pi-bg-bash@0.1.0"],"lastChangelogVersion":"1.5.2","defaultTools":["+codemode"],"extensionChangelogVersions":{"{\"source\":\"npm:pi-vcc-codemode\",\"scope\":\"user\"}":"0.1.6","{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}":"4.4.12","{\"source\":\"git:github.com/alexgreensh/token-optimizer\",\"scope\":\"user\"}":"5.13.69","{\"source\":\"npm:@stagefright5/pi-bg-bash@0.1.0\",\"scope\":\"user\"}":"0.1.0","{\"source\":\"npm:pi-better-edit\",\"scope\":\"user\"}":"2.18.0"},"defaultProvider":"strata","defaultModel":"strata"}
+{
+  "packages": [
+    "git:github.com/WombatFromHell/pi-better-edit",
+    "npm:@dietrichgebert/ponytail",
+    "npm:pi-vcc-codemode",
+    "npm:pi-ketch",
+    "npm:pi-graft",
+    "git:github.com/NVlabs/SoL-Pi",
+    "npm:@tifan/pi-handoff",
+    "npm:@gang-of-beads/pi-web-background-runs",
+    "npm:@clementprevot/pi-session-relocate",
+    "git:github.com/WombatFromHell/pi-llama-swap"
+  ],
+  "defaultTools": [
+    "+codemode"
+  ],
+  "tuiMode": "regular",
+  "extensionChangelogVersions": {
+    "{\"source\":\"npm:pi-vcc-codemode\",\"scope\":\"user\"}": "0.1.6",
+    "{\"source\":\"npm:pi-lens\",\"scope\":\"user\"}": "4.4.12",
+    "{\"source\":\"git:github.com/alexgreensh/token-optimizer\",\"scope\":\"user\"}": "5.13.69",
+    "{\"source\":\"npm:@stagefright5/pi-bg-bash@0.1.0\",\"scope\":\"user\"}": "0.1.0",
+    "{\"source\":\"npm:pi-better-edit\",\"scope\":\"user\"}": "2.18.2",
+    "{\"source\":\"git:github.com/WombatFromHell/pi-better-edit\",\"scope\":\"user\"}": "2.18.2",
+    "{\"source\":\"npm:@gang-of-beads/pi-web-background-runs\",\"scope\":\"user\"}": "0.2.2"
+  },
+  "defaultProvider": "llama-swap",
+  "defaultModel": "qwen4-35b-a3b-iq4",
+  "theme": "system/system",
+  "lastChangelogVersion": "1.7.0",
+  "hideThinkingBlock": false
+}

@@ -1,3 +1,4 @@
 {
-  "app.models.save": "ctrl+m"
+  "app.models.save": "ctrl+m",
+  "tui.editor.yankPop": "ctrl+alt+y"
 }
