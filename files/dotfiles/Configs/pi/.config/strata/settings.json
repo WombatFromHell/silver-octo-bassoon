@@ -1,8 +1,0 @@
-{
- "data_dir": "/var/mnt/data0/strata",
- "installs": [
-  "/var/mnt/data0/strata/server/terminal",
-  "/var/mnt/data0/strata"
- ],
- "data_dir_at": 1794288656.4467416
-}

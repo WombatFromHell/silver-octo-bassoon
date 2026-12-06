@@ -25,7 +25,7 @@
     "{\"source\":\"npm:@gang-of-beads/pi-web-background-runs\",\"scope\":\"user\"}": "0.2.2"
   },
   "defaultProvider": "llama-swap",
-  "defaultModel": "qwen4-35b-a3b-iq4",
+  "defaultModel": "qwen4-35b-a3b_exl3",
   "theme": "system/system",
   "lastChangelogVersion": "1.7.0",
   "hideThinkingBlock": false

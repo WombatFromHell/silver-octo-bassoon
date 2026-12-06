@@ -1,0 +1,57 @@
+{
+  "cwd": ".",
+  "backend": "hip",
+  "gpu": [
+    0
+  ],
+  "port": 9932,
+  "tokenizer": "/var/mnt/data0/strata/models/Qwen4-35B-A3B-EXL3-4.5bpw/tokenizer",
+  "reasoning_close_retry": true,
+  "tool_call_recovery": true,
+  "sampling": {
+    "temperature": 1.0,
+    "top_p": 0.95,
+    "top_k": 20
+  },
+  "env": {
+    "HIP_VISIBLE_DEVICES": "0",
+    "STRATA_EXL3_RESIDENT": "all",
+    "STRATA_EXL3_CPU_TIER": "1",
+    "STRATA_EXL3_CPU_THREADS": "8",
+    "STRATA_EXL3_CPU_HYBRID": "3",
+    "STRATA_EXL3_CPU_HYBRID_MIN_MISSES": "1",
+    "STRATA_EXL3_CPU_CACHE_MIB": "0",
+    "STRATA_EXL3_CPU_SWIZZLE": "0",
+    "STRATA_PF_GEMM": "1",
+    "STRATA_WMMA_GEMM": "1",
+    "STRATA_EXL3_PREFILL_BORROW": "1",
+    "STRATA_ROUTE_TAIL_SKIP": "0"
+  },
+  "args": [
+    "--exl3",
+    "/var/mnt/data0/strata/models/Qwen4-35B-A3B-EXL3-4.5bpw",
+    "--ple-exl3",
+    "/var/mnt/data0/strata/models/Qwen4-35B-A3B-EXL3-4.5bpw/ngram_embedding.safetensors",
+    "--ple-io",
+    "direct",
+    "--expert-cache",
+    "auto",
+    "--prefill",
+    "8192",
+    "--max-context",
+    "131072",
+    "--kv",
+    "k8v4",
+    "--vram-reserve-mib",
+    "1024",
+    "--expert-profile",
+    "/var/mnt/data0/temp/Strata-EXL3-fork/data/expert-profile-qwen4-35b.bin",
+    "--mtp",
+    "/var/mnt/data0/strata/models/Qwen4-35B-A3B-EXL3-4.5bpw/mtp-rt",
+    "--spec",
+    "3",
+    "--spec-min-p",
+    "0.5"
+  ],
+  "engine": "strata-qwen4"
+}
