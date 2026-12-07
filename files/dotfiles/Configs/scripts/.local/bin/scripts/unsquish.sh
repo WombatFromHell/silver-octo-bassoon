@@ -12,7 +12,7 @@ source "${SCRIPT_DIR}/squish-common.sh"
 # CONSTANTS
 #######################################
 
-declare -r VERSION="1.6.10"
+declare -r VERSION="1.6.11"
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 
@@ -29,6 +29,8 @@ declare -i PIPE_MODE=0
 # -v: the tool's own stdout/stderr reach the terminal instead of the dialog
 # pipeline, which can drop output the run never shows.
 declare -i VERBOSE=0
+# -f: an existing non-empty output directory is replaced instead of refused.
+declare -i FORCE=0
 declare INPUT_FILE=""
 declare OUTPUT_DIR=""
 
@@ -97,8 +99,15 @@ determine_output_dir() {
       exit 1
     fi
     if [[ -n "$(ls -A "$OUTPUT_DIR" 2>/dev/null)" ]]; then
-      log error "Output directory already exists and is not empty: '$OUTPUT_DIR'. Refusing to overwrite."
-      exit 1
+      if [[ $FORCE -eq 1 ]]; then
+        # Overwrite means fresh: the extraction replaces the old directory whole,
+        # so leftovers of an earlier run are gone instead of mixed in.
+        rm -rf "$OUTPUT_DIR"
+        log info "Overwriting existing output directory (-f): '$OUTPUT_DIR'."
+      else
+        log error "Output directory already exists and is not empty: '$OUTPUT_DIR'. Refusing to overwrite."
+        exit 1
+      fi
     fi
   fi
 
@@ -126,6 +135,10 @@ parse_arguments() {
       ;;
     -v | --verbose)
       VERBOSE=1
+      shift
+      ;;
+    -f | --force)
+      FORCE=1
       shift
       ;;
     -o | --output)
@@ -174,6 +187,7 @@ parse_arguments() {
       echo "Options:"
       echo "  -o, --output <dir>    Specify extraction directory (default: archive stem)"
       echo "  -y, --yes             Skip checksum verification errors"
+      echo "  -f, --force             Replace a non-empty output directory instead of refusing"
   echo "  -v, --verbose     Show the tool's own output instead of routing progress into a dialog"
       echo "  --pipe                Machine-readable mode: progress lines to stdout (bare percentages and 'phase <name>' markers), logs to stderr"
       echo "  --cancel            Stop the run holding an archive; with no archive, stop the single run in flight"

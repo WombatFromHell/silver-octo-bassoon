@@ -608,53 +608,15 @@ check_archive() {
 # Returns 2 when the progress dialog was closed or cancelled, 1 when hashing
 # itself failed.
 hash_with_progress() {
-  local file="$1" title="$2" tmp fifo rc=0
+  local file="$1" title="$2" tmp fifo rc=0 pid
   tmp="$(mktemp)"
-  if [[ $PROGRESS_PIPE -eq 1 ]] && command -v pv &>/dev/null; then
-    # pv's percentage lines have to reach the script's stdout while its bytes
-    # go to sha256sum, so the progress stream is handed out on fd 4.
-    printf 'phase hash\n'
-    exec 4>&1
-    # Backgrounded so a cancel lands during the hash instead of after it: a
-    # foreground pipeline defers the trap, and a background child ignores SIGTERM.
-    pv -n -i 0.5 -- "$file" 2>&4 | sha256sum >"$tmp" &
-    local pid=$!
-    BACKEND_PID="$pid"
-    wait "$pid" || rc=$?
-    BACKEND_PID=""
-    exec 4>&-
-    if [[ $CANCELLED -eq 1 ]]; then
-      rm -f "$tmp"
-      return 2
-    fi
-    if [[ $rc -ne 0 ]]; then
-      rm -f "$tmp"
-      return 1
-    fi
-  elif [[ $RENDERER == pipe ]] || ! command -v pv &>/dev/null; then
-    # Backgrounded like the branch above: a foreground hash defers the cancel trap
-    # until the whole file is hashed, so Ctrl-C finished the verification instead of
-    # stopping it.
-    sha256sum -- "$file" >"$tmp" &
-    local pid=$!
-    BACKEND_PID="$pid"
-    wait "$pid" || rc=$?
-    BACKEND_PID=""
-    if [[ $CANCELLED -eq 1 ]]; then
-      rm -f "$tmp"
-      return 2
-    fi
-    if [[ $rc -ne 0 ]]; then
-      rm -f "$tmp"
-      return 1
-    fi
-  elif [[ $RENDERER == yad ]]; then
+  if [[ $RENDERER == yad ]] && command -v pv &>/dev/null; then
     fifo="$(mktemp -u)"
     mkfifo "$fifo"
     # One job, so one process group: `set -m` splits a bare pipeline into a group per
     # element and `$!` names only the last, so the cancel kill would miss pv.
     { pv -n "$file" 2>"$fifo" | sha256sum >"$tmp"; } &
-    local pid=$!
+    pid=$!
     BACKEND_PID="$pid"
     # The dialog is a background job too: a foreground dialog defers the cancel
     # trap until it closes, so the hash would run to the end.
@@ -695,12 +657,26 @@ hash_with_progress() {
     fi
     rm -f "$fifo"
   else
-    # Same shape: the hash has to be cancellable while it is running, not after.
-    pv "$file" | sha256sum >"$tmp" &
-    local pid=$!
+    # One background job, wrapped so `set -m`'s process group covers the whole
+    # pipeline: a bare pipeline's `$!` names only its last element, and the cancel
+    # kill would miss pv. Backgrounded because a foreground hash defers the cancel
+    # trap until the whole file is hashed.
+    if [[ $PROGRESS_PIPE -eq 1 ]] && command -v pv &>/dev/null; then
+      # pv's percentage lines have to reach the script's stdout while its bytes
+      # go to sha256sum, so the progress stream is handed out on fd 4.
+      printf 'phase hash\n'
+      exec 4>&1
+      { pv -n -i 0.5 -- "$file" 2>&4 | sha256sum >"$tmp"; } &
+    elif [[ $RENDERER == pipe ]] || ! command -v pv &>/dev/null; then
+      sha256sum -- "$file" >"$tmp" &
+    else
+      pv "$file" | sha256sum >"$tmp" &
+    fi
+    pid=$!
     BACKEND_PID="$pid"
     wait "$pid" || rc=$?
     BACKEND_PID=""
+    exec 4>&-
     if [[ $CANCELLED -eq 1 ]]; then
       rm -f "$tmp"
       return 2

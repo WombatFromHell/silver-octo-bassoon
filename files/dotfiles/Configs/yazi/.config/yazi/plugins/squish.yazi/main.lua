@@ -46,7 +46,7 @@ local MESSAGES = {
 	UNKNOWN_ACTION = function(a)
 		return "Unknown action: " .. a
 	end,
-	USAGE = "Usage: squish -- <build|extract|extract-pick|verify|mount|unmount|unmount-tracked|jump|cancel>",
+	USAGE = "Usage: squish -- <build|build-pick|extract|extract-pick|verify|mount|unmount|unmount-tracked|jump|cancel>",
 	CMD_FAILED = "Failed to execute command",
 }
 
@@ -194,19 +194,30 @@ end
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Command Builders
 -- ─────────────────────────────────────────────────────────────────────────────
-local function build_squish_cmd(items, target)
+-- ponytail: `level` mirrors squish -c; nil omits the flag so squish keeps
+-- its own default, like the CLI's blank-answer behavior.
+local function build_squish_cmd(items, target, level)
 	local sources = {}
 	for _, u in ipairs(items) do
 		table.insert(sources, ya.quote(u))
 	end
-	return string.format("%s --pipe %s -o %s", CONFIG.squish_cmd, table.concat(sources, " "), ya.quote(target))
+	-- -f is the plugin default: the target comes from a prompt or an inferred
+	-- name, so a collision means overwrite (fresh), not dodge.
+	local cmd =
+		string.format("%s --pipe -f %s -o %s", CONFIG.squish_cmd, table.concat(sources, " "), ya.quote(target))
+	if level then
+		cmd = cmd .. " -c " .. level
+	end
+	return cmd
 end
 
-local function build_unsquish_cmd(file_url, extract_path)
+-- force adds -f: replace a non-empty output directory instead of refusing.
+local function build_unsquish_cmd(file_url, extract_path, force)
+	local flag = force and " -f" or ""
 	if extract_path and extract_path ~= "" then
-		return string.format("%s --pipe -o %s %s", CONFIG.unsquish_cmd, ya.quote(extract_path), ya.quote(file_url))
+		return string.format("%s --pipe%s -o %s %s", CONFIG.unsquish_cmd, flag, ya.quote(extract_path), ya.quote(file_url))
 	end
-	return string.format("%s --pipe %s", CONFIG.unsquish_cmd, ya.quote(file_url))
+	return string.format("%s --pipe%s %s", CONFIG.unsquish_cmd, flag, ya.quote(file_url))
 end
 
 local function build_mount_cmd(file_url)
@@ -367,19 +378,21 @@ end
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Operations
 -- ─────────────────────────────────────────────────────────────────────────────
-local function run_build(items)
-	local target
+-- ponytail: date-named in the first item's parent dir; on collision
+-- squish falls back to its archive-YYYYMMDD-N naming
+local function default_build_target(items)
 	if #items == 1 then
-		target = items[1] .. ".sqsh"
-	else
-		-- ponytail: date-named in the first item's parent dir; on collision
-		-- squish falls back to its archive-YYYYMMDD-N naming
-		local parent = tostring(Url(items[1]).parent)
-		target = parent .. "/archive-" .. os.date("%Y%m%d") .. ".sqsh"
+		return items[1] .. ".sqsh"
 	end
-	local cmd = build_squish_cmd(items, target)
+	local parent = tostring(Url(items[1]).parent)
+	return parent .. "/archive-" .. os.date("%Y%m%d") .. ".sqsh"
+end
+
+-- The build tail shared by both actions: run squish with the chosen target
+-- and optional level, reporting under the same messages either way.
+local function do_build(items, target, level)
 	run_progress_op(
-		cmd,
+		build_squish_cmd(items, target, level),
 		NOTIFY_IDS.BUILD,
 		"Building:",
 		MESSAGES.START_BUILD,
@@ -388,8 +401,49 @@ local function run_build(items)
 	)
 end
 
-local function run_extract(file_url, extract_path)
-	local cmd = build_unsquish_cmd(file_url, extract_path)
+local function run_build(items)
+	do_build(items, default_build_target(items))
+end
+
+-- ponytail: replicates squish --prompt's two questions as yazi input boxes.
+-- The CLI can't prompt in --pipe mode (its dialog renderers are yad/zenity only).
+-- A blank name falls back to default_build_target — the same "inferred" answer
+-- the desktop form gives; a blank level omits -c so squish keeps its default.
+local function run_build_pick(items)
+	local name, ev = ya.input({
+		title = "Archive name:",
+		pos = { "center", w = 50 },
+		value = default_build_target(items),
+	})
+	if ev ~= 1 then
+		return
+	end
+
+	local level, ev2 = ya.input({
+		title = "Compression level (blank = squish default):",
+		pos = { "center", w = 50 },
+		value = "",
+	})
+	if ev2 ~= 1 then
+		return
+	end
+	level = level:match("^%s*(.-)%s*$") or ""
+	if level ~= "" and not level:match("^%d+$") then
+		notify("Compression level must be a number", "error")
+		return
+	end
+
+	local target = name ~= "" and name or default_build_target(items)
+	-- A name typed without the suffix is still the archive we write, so give it one.
+	if not target:match("%.sqsh$") then
+		target = target .. ".sqsh"
+	end
+
+	do_build(items, target, level ~= "" and level or nil)
+end
+
+local function run_extract(file_url, extract_path, force)
+	local cmd = build_unsquish_cmd(file_url, extract_path, force)
 	run_progress_op(
 		cmd,
 		NOTIFY_IDS.EXTRACT,
@@ -412,7 +466,8 @@ local function run_extract_pick(file_url)
 		return
 	end
 
-	run_extract(file_url, value)
+	-- extract-pick is the overwrite flow: -f replaces a non-empty target dir.
+	run_extract(file_url, value, true)
 end
 
 local function run_mount(file_url)
@@ -493,6 +548,15 @@ local ACTIONS = {
 			return
 		end
 		run_build(items)
+	end,
+	["build-pick"] = function()
+		local items = get_selected()
+		local ok, err = validate_build(items)
+		if not ok then
+			notify(err, "error")
+			return
+		end
+		run_build_pick(items)
 	end,
 	extract = function(job)
 		local h = get_validated_hovered()

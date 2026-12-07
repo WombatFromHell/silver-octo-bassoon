@@ -4,6 +4,11 @@ run = "plugin squish -- build"
 desc = "Squash Build"
 
 [[mgr.prepend_keymap]]
+on = ["n", "B"]
+run = "plugin squish -- build-pick"
+desc = "Squash Build (pick name + level)"
+
+[[mgr.prepend_keymap]]
 on = ["n", "x"]
 run = "plugin squish -- extract"
 desc = "Squash Extract"

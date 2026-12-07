@@ -12,7 +12,7 @@ source "${SCRIPT_DIR}/squish-common.sh"
 # CONSTANTS
 #######################################
 
-declare -r VERSION="1.6.10"
+declare -r VERSION="1.6.11"
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 
@@ -503,25 +503,29 @@ determine_output_filename() {
     # are bundled into one archive; a single source still infers <name>.sqsh
     [[ $KIO_MODE -eq 1 && ${#SOURCES[@]} -gt 1 ]] && OUTPUT_FILE=""
 
-    if [[ -n $OUTPUT_FILE && -e $OUTPUT_FILE ]]; then
-      log info "Conflict detected: '$OUTPUT_FILE' already exists."
-      conflict="An archive named '$OUTPUT_FILE' already exists."
-    fi
+    # -f keeps the name and overwrites it in main, so a conflict is not a
+    # reason to dodge to an archive-* name.
+    if [[ $FORCE -eq 0 ]]; then
+      if [[ -n $OUTPUT_FILE && -e $OUTPUT_FILE ]]; then
+        log info "Conflict detected: '$OUTPUT_FILE' already exists."
+        conflict="An archive named '$OUTPUT_FILE' already exists."
+      fi
 
-    if [[ -z $OUTPUT_FILE || -e $OUTPUT_FILE ]]; then
-      local date_stamp counter new_file
-      date_stamp=$(date +%Y%m%d)
-      counter=1
-      while true; do
-        new_file="archive-${date_stamp}-${counter}.sqsh"
-        if [[ ! -e $new_file ]]; then
-          OUTPUT_FILE="$new_file"
-          [[ -n $conflict ]] && conflict="$conflict
+      if [[ -z $OUTPUT_FILE || -e $OUTPUT_FILE ]]; then
+        local date_stamp counter new_file
+        date_stamp=$(date +%Y%m%d)
+        counter=1
+        while true; do
+          new_file="archive-${date_stamp}-${counter}.sqsh"
+          if [[ ! -e $new_file ]]; then
+            OUTPUT_FILE="$new_file"
+            [[ -n $conflict ]] && conflict="$conflict
 This build writes to '$new_file' instead."
-          break
-        fi
-        ((counter++))
-      done
+            break
+          fi
+          ((counter++))
+        done
+      fi
     fi
   fi
 
@@ -710,7 +714,7 @@ parse_arguments() {
       echo " -c, --compression-level <n> zstd compression level handed to mksquashfs (default: 19)"
       echo " --prompt          Build only: ask for the archive name and level in a dialog first"
       echo " -y, --skip-verify Skip SHA-256 verification before mounting"
-      echo " -f, --force     Remove stale trackers / tolerate missing ones on mount & unmount"
+      echo " -f, --force     Overwrite an existing archive in build mode; remove stale trackers / tolerate missing ones on mount & unmount"
       echo " -k, --kio       KIO service-menu mode: args are file:// URIs; multi-source output uses 'archive-*' naming"
   echo " -v, --verbose     Show the tool's own output instead of routing progress into a dialog"
       echo " --open          With -m: show the mounts folder in the desktop's file manager"
@@ -818,13 +822,18 @@ main() {
     exit 1
   fi
 
-  # An existing archive is never appended to: refuse before anything is built, so
-  # an archive the user pointed -o at survives byte for byte.
+  # An existing archive is never appended to. Without -f the run refuses, so an
+  # archive the user pointed -o at survives byte for byte; with -f it is removed
+  # first — overwrite means fresh, and a stale .sha256 must not outlive its pair.
   if [[ -e $OUTPUT_FILE ]]; then
-    report_collision "The archive '$OUTPUT_FILE' already exists.
+    if [[ $FORCE -eq 1 ]]; then
+      rm -f "$OUTPUT_FILE" "${OUTPUT_FILE}.sha256"
+    else
+      report_collision "The archive '$OUTPUT_FILE' already exists.
 squish does not append to an existing archive.
 Pick another name, or delete '$OUTPUT_FILE' first." 1
-    exit 1
+      exit 1
+    fi
   fi
 
   local exit_code=0
