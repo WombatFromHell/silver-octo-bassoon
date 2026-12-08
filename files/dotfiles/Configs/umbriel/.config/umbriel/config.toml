@@ -188,6 +188,10 @@ repeat_delay = 333
 [input.mouse]
 accel_profile = "flat"
 
+[input.cursor]
+theme = "Breeze_Light"
+size = 32
+
 # Focus can follow the pointer across tiled, floating, and pinned windows.
 #
 [input.focus]

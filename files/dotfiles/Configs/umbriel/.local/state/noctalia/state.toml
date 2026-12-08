@@ -2,7 +2,7 @@
 icloud_calendars = "{\"calendars\":[{\"default_selected\":true,\"id\":\"main\",\"name\":\"main\"}]}"
 
 [calendar_sync]
-icloud_last_synced = "1796692702"
+icloud_last_synced = "1796698103"
 
 [security_migrations]
 calendar_credentials_v1 = true

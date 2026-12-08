@@ -192,6 +192,9 @@ enabled = [ "muhammadessam/umbriel-monitor-control" ]
 font_family = "Noto Sans"
 settings_show_advanced = false
 
+    [shell.launcher]
+    pinned = [ "steam", "steam-gamescope" ]
+
     [shell.panel]
     open_near_click_session = true
 
