@@ -233,6 +233,11 @@ follows_mouse = "sloppy" # "off", "sloppy", or "always"; always also refocuses a
 "Mod+Alt+B" = { action = "spawn spawn-browser.sh", repeat = false }
 "Mod+Alt+F" = { action = "spawn dolphin", repeat = false }
 "Mod+Alt+G" = { action = "spawn luciole", repeat = false }
+#
+"Alt+Tab" = { action = "spawn noctalia msg window-switcher hold", repeat = false }
+"Alt+Shift+Tab" = { action = "spawn noctalia msg window-switcher hold reverse", repeat = false }
+#
+"Alt+Shift+P" = { action = "spawn toggle-kanshi-outputs.sh", repeat = false }
 
 "Mod" = "spawn noctalia msg panel-toggle launcher"
 "Mod+Q" = { action = "window-close", repeat = false }
@@ -250,6 +255,9 @@ follows_mouse = "sloppy" # "off", "sloppy", or "always"; always also refocuses a
 "XF86AudioPrev" = { action = "spawn noctalia msg media previous", allow_when_locked = true }
 "XF86MonBrightnessUp" = { action = "spawn noctalia msg brightness-up", allow_when_locked = true }
 "XF86MonBrightnessDown" = { action = "spawn noctalia msg brightness-down", allow_when_locked = true }
+#
+"XF86PowerOff" = { action = "spawn noctalia msg session lock-and-suspend", allow_when_locked = true, repeat = false }
+#"XF86PowerOff" = { action = "spawn noctalia msg session shutdown", allow_when_locked = true, repeat = false }
 
 # Focus and movement
 "Mod+Left" = "window-focus-left"

@@ -1,8 +1,12 @@
 [calendar_discovery]
 icloud_calendars = "{\"calendars\":[{\"default_selected\":true,\"id\":\"main\",\"name\":\"main\"}]}"
 
+[calendar_reminders]
+digest_date = ""
+fired = "DFF8426D-5E38-46BB-A25B-E38EF532353E|1796828400|86400"
+
 [calendar_sync]
-icloud_last_synced = "1796698103"
+icloud_last_synced = "1796744348"
 
 [security_migrations]
 calendar_credentials_v1 = true
