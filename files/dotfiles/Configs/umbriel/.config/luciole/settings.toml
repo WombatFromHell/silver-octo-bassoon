@@ -1,4 +1,5 @@
 schema_version = 1
 
 [browser]
+chooser_show_hidden = true
 show_preview = false

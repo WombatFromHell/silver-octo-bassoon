@@ -1,24 +1,33 @@
-output "LG Electronics 27GL850 910NTGY7B319" {
-    mode 2560x1440@144.000
+output "Dell Inc. AW3426DW 4JSLXH4" {
+    mode 3440x1440@279.962006
     position 0,0
     alias $DESKTOP
 }
 output "LG Electronics LG TV SSCR2 0x01010101" {
-  mode 2560x1440@120.000
-  position 0,0
-  alias $TV
+    mode 2560x1440@119.998001
+    position 0,0
+    alias $TV
+}
+output "Ugreen Group Ltd. UGREEN 0x20200210" {
+    alias $UGREEN
 }
 
+# First match wins: SSCR2 connected -> TV only, AW3426 off.
+profile tv {
+    output $DESKTOP disable
+    output $TV enable
+    output $UGREEN disable
+}
+
+# Default when no SSCR2: AW3426 on, dummy plug off.
+profile desktop {
+    output $DESKTOP enable
+    output $UGREEN disable
+}
+
+# Manual only (never auto-applies): force AW3426 on even with SSCR2 connected.
 profile notv {
     output $DESKTOP enable
     output $TV disable
-    exec kanshi-runner.sh notv
-}
-profile tv {
-    output $TV enable
-    output $DESKTOP disable
-    exec kanshi-runner.sh tv
-}
-profile desktop {
-    output $DESKTOP enable
+    output $UGREEN disable
 }

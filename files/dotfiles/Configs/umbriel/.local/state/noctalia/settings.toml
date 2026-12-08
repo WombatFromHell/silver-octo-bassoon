@@ -39,6 +39,7 @@ enabled = true
 show_week_numbers = true
 
 [dock]
+active_monitor_only = true
 background_opacity = 0.32999999262392521
 concave_edge_corners = false
 enabled = true
@@ -72,6 +73,11 @@ pre_action_fade_seconds = 30
 
 [location]
 address = "fort collins"
+
+[lockscreen]
+grace_period_seconds = 10
+lock_before_suspend = false
+monitors = [ "DP-4" ]
 
 [lockscreen_widgets]
 enabled = false
@@ -144,11 +150,11 @@ widget_order = [ "lockscreen-login-box@HDMI-A-2", "lockscreen-login-box@DP-4", "
     [lockscreen_widgets.widget."lockscreen-login-box@HDMI-A-2"]
     box_height = 196.0
     box_width = 810.0
-    cx = 1920.0
-    cy = 1978.0
+    cx = 1280.0
+    cy = 1318.666748046875
     output = "HDMI-A-2"
-    placement_height = 2160.0
-    placement_width = 3840.0
+    placement_height = 1440.0
+    placement_width = 2560.0
     rotation = 0.0
     type = "login_box"
 
