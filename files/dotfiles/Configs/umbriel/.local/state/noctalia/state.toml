@@ -1,0 +1,12 @@
+[calendar_discovery]
+icloud_calendars = "{\"calendars\":[{\"default_selected\":true,\"id\":\"main\",\"name\":\"main\"}]}"
+
+[calendar_sync]
+icloud_last_synced = "1796692702"
+
+[security_migrations]
+calendar_credentials_v1 = true
+
+[theme_templates]
+applied_builtin_ids = ""
+applied_community_ids = ""

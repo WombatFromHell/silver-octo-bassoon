@@ -1,0 +1,4 @@
+[theme]
+source = "custom"
+custom_palette = "Catppuccin Mocha Teal"
+mode = "dark"

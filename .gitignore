@@ -30,3 +30,13 @@ gvfs.private
 **/.config/herdr/herdr*.lock
 
 Lossless.dll*
+
+**/noctalia/clipboard/
+**/noctalia/community-palettes/
+**/noctalia/community-templates/
+**/noctalia/plugins/
+**/noctalia/plugin-cache/
+**/notification_history_assets/
+**/noctalia/recently_used.json
+**/noctalia/usage_counts.json
+**/noctalia/notification_history.enc

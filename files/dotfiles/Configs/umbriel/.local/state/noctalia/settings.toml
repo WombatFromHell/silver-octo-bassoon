@@ -1,0 +1,256 @@
+config_version = 20
+
+[bar.default]
+background_opacity = 0.4999999888241291
+center = [ "media", "spacer_7", "clock" ]
+concave_edge_corners = false
+end = [
+    "spacer_5",
+    "tray",
+    "spacer_4",
+    "notifications",
+    "clipboard",
+    "network",
+    "bluetooth",
+    "volume",
+    "brightness",
+    "battery",
+    "monitor",
+    "spacer_6",
+    "control-center",
+    "spacer_2",
+    "session",
+    "spacer_3",
+    "caffeine"
+]
+font_scale = 1.0999999828636646
+radius = 10
+shadow = false
+
+[calendar]
+enabled = true
+
+    [calendar.account.icloud]
+    name = "Apple iCloud"
+    path = "~/.calendars/icloud/main"
+    type = "vdir"
+
+[control_center.calendar]
+show_week_numbers = true
+
+[dock]
+background_opacity = 0.32999999262392521
+concave_edge_corners = false
+enabled = true
+icon_size = 32
+magnification_scale = 1.3500000052154064
+position = "left"
+radius = 12
+reserve_space = false
+show_dots = true
+smart_auto_hide = true
+
+[idle]
+behavior_order = [ "lock", "screen-off", "lock-and-suspend" ]
+pre_action_fade_seconds = 30
+
+    [idle.behavior.lock]
+    action = "lock"
+    enabled = true
+    timeout = 900.0
+
+    [idle.behavior.lock-and-suspend]
+    action = "lock_and_suspend"
+    enabled = true
+    timeout = 7200.0
+
+    [idle.behavior.screen-off]
+    action = "screen_off"
+    enabled = true
+    locked_timeout = 60.0
+    timeout = 1800.0
+
+[location]
+address = "fort collins"
+
+[lockscreen_widgets]
+enabled = false
+schema_version = 2
+widget_order = [ "lockscreen-login-box@HDMI-A-2", "lockscreen-login-box@DP-4", "lockscreen-login-box@HDMI-A-1" ]
+
+    [lockscreen_widgets.grid]
+    cell_size = 16
+    major_interval = 4
+    visible = true
+
+    [lockscreen_widgets.widget."lockscreen-login-box@DP-4"]
+    box_height = 196.0
+    box_width = 810.0
+    cx = 1720.0
+    cy = 1258.0
+    output = "DP-4"
+    placement_height = 1440.0
+    placement_width = 3440.0
+    rotation = 0.0
+    type = "login_box"
+
+        [lockscreen_widgets.widget."lockscreen-login-box@DP-4".settings]
+        background_color = "surface_container"
+        background_opacity = 0.88
+        background_radius = 12.0
+        center_password_text = false
+        input_opacity = 1.0
+        input_radius = 6.0
+        layout = "regular"
+        show_caps_lock = true
+        show_keyboard_layout = true
+        show_login_button = true
+        show_media = true
+        show_media_controls = true
+        show_password_reveal = true
+        show_session_buttons = true
+        show_unlock_hint = true
+        show_weather = true
+
+    [lockscreen_widgets.widget."lockscreen-login-box@HDMI-A-1"]
+    box_height = 196.0
+    box_width = 810.0
+    cx = 960.0
+    cy = 898.0
+    output = "HDMI-A-1"
+    placement_height = 1080.0
+    placement_width = 1920.0
+    rotation = 0.0
+    type = "login_box"
+
+        [lockscreen_widgets.widget."lockscreen-login-box@HDMI-A-1".settings]
+        background_color = "surface_container"
+        background_opacity = 0.88
+        background_radius = 12.0
+        center_password_text = false
+        input_opacity = 1.0
+        input_radius = 6.0
+        layout = "regular"
+        show_caps_lock = true
+        show_keyboard_layout = true
+        show_login_button = true
+        show_media = true
+        show_media_controls = true
+        show_password_reveal = true
+        show_session_buttons = true
+        show_unlock_hint = true
+        show_weather = true
+
+    [lockscreen_widgets.widget."lockscreen-login-box@HDMI-A-2"]
+    box_height = 196.0
+    box_width = 810.0
+    cx = 1920.0
+    cy = 1978.0
+    output = "HDMI-A-2"
+    placement_height = 2160.0
+    placement_width = 3840.0
+    rotation = 0.0
+    type = "login_box"
+
+        [lockscreen_widgets.widget."lockscreen-login-box@HDMI-A-2".settings]
+        background_color = "surface_container"
+        background_opacity = 0.88
+        background_radius = 12.0
+        center_password_text = false
+        input_opacity = 1.0
+        input_radius = 6.0
+        layout = "regular"
+        show_caps_lock = true
+        show_keyboard_layout = true
+        show_login_button = true
+        show_media = true
+        show_media_controls = true
+        show_password_reveal = true
+        show_session_buttons = true
+        show_unlock_hint = true
+        show_weather = true
+
+[plugins]
+enabled = [ "muhammadessam/umbriel-monitor-control" ]
+
+    [[plugins.source]]
+    kind = "git"
+    location = "https://github.com/noctalia-dev/official-plugins"
+    name = "official"
+
+    [[plugins.source]]
+    kind = "git"
+    location = "https://github.com/noctalia-dev/community-plugins"
+    name = "community"
+
+    [[plugins.source]]
+    kind = "git"
+    location = "https://github.com/muhammadessam/umbriel-monitor-control"
+    name = "muhammadessam"
+
+[shell]
+font_family = "Noto Sans"
+settings_show_advanced = false
+
+    [shell.panel]
+    open_near_click_session = true
+
+    [shell.window_switcher]
+    mru = true
+
+[theme]
+builtin = "Catppuccin"
+
+[wallpaper.default]
+path = "/home/josh/Pictures/Wallpapers/marine-tunnel.jpg"
+
+[wallpaper.last]
+path = "/home/josh/Pictures/Wallpapers/marine-tunnel.jpg"
+
+[wallpaper.monitors.DP-4]
+path = "/home/josh/Pictures/Wallpapers/marine-tunnel.jpg"
+
+[wallpaper.monitors.HDMI-A-1]
+path = "/home/josh/Pictures/Wallpapers/marine-tunnel.jpg"
+
+[wallpaper.monitors.HDMI-A-2]
+path = "/home/josh/Pictures/Wallpapers/marine-tunnel.jpg"
+
+[weather]
+unit = "imperial"
+
+[widget.clock]
+format = "{:%b %-d, %-I:%M %p}"
+
+[widget.media]
+hide_when_no_media = true
+show_progress = true
+
+[widget.monitor]
+show_text = false
+type = "muhammadessam/umbriel-monitor-control:monitor"
+
+[widget.network]
+show_label = false
+
+[widget.spacer_2]
+type = "spacer"
+
+[widget.spacer_3]
+type = "spacer"
+
+[widget.spacer_4]
+type = "spacer"
+
+[widget.spacer_5]
+type = "spacer"
+
+[widget.spacer_6]
+type = "spacer"
+
+[widget.spacer_7]
+length = 30
+type = "spacer"
+
+[widget.volume]
+show_label = false
