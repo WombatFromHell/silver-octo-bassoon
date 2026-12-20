@@ -12,7 +12,7 @@ source "${SCRIPT_DIR}/squish-common.sh"
 # CONSTANTS
 #######################################
 
-declare -r VERSION="1.6.11"
+declare -r VERSION="1.6.15"
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 
@@ -136,10 +136,8 @@ hash_archive() {
 # nothing.
 #######################################
 
-get_tracker_dir() { runtime_root; }
-
 get_mounts_dir() {
-  echo "$(get_tracker_dir)/$MOUNTS_FOLDER"
+  echo "$(runtime_root)/$MOUNTS_FOLDER"
 }
 
 read_tracker_mountpoint() { head -n1 "$1"; }
@@ -169,7 +167,7 @@ remove_stale_trackers() {
 # Prints every tracker file in the tracker directory.
 all_trackers() {
   local tracker_dir candidate
-  tracker_dir="$(get_tracker_dir)"
+  tracker_dir="$(runtime_root)"
   for candidate in "${tracker_dir}"/*.[0-9][0-9].mounted; do
     [[ -f $candidate ]] && echo "$candidate"
   done
@@ -202,17 +200,10 @@ live_trackers_for_archive() {
   done
 }
 
-write_tracker_file() {
-  local tracker_file="$1"
-  local mountpoint="$2"
-  local archive_abs="$3"
-  printf '%s\n%s\n' "$mountpoint" "$archive_abs" >"$tracker_file"
-}
-
 alloc_tracker_file() {
   local stem="$1"
   local tracker_dir
-  tracker_dir="$(get_tracker_dir)"
+  tracker_dir="$(runtime_root)"
   local n candidate
   for n in $(seq -f '%02g' 1 99); do
     candidate="${tracker_dir}/${stem}.${n}.mounted"
@@ -254,7 +245,7 @@ resolve_tracker_file() {
     none_msg="No tracker file found for archive '$input_abs'. Is it currently mounted?"
   elif [[ -d $input_abs ]]; then
     reader=read_tracker_mountpoint
-    none_msg="No tracker file in '$(get_tracker_dir)' found referencing mountpoint '$input_abs'."
+    none_msg="No tracker file in '$(runtime_root)' found referencing mountpoint '$input_abs'."
   else
     log error "Cannot resolve tracker: '$input_abs' is neither a .sqsh file nor a directory."
     return 1
@@ -329,7 +320,7 @@ mount_archive() {
     exit 1
   fi
 
-  write_tracker_file "$tracker_file" "$mountpoint" "$archive_abs"
+  printf '%s\n%s\n' "$mountpoint" "$archive_abs" >"$tracker_file"
   log info "Mounted successfully."
   log info "Mountpoint : $mountpoint"
   log info "Archive    : $archive_abs"
@@ -716,7 +707,7 @@ parse_arguments() {
       echo " -y, --skip-verify Skip SHA-256 verification before mounting"
       echo " -f, --force     Overwrite an existing archive in build mode; remove stale trackers / tolerate missing ones on mount & unmount"
       echo " -k, --kio       KIO service-menu mode: args are file:// URIs; multi-source output uses 'archive-*' naming"
-  echo " -v, --verbose     Show the tool's own output instead of routing progress into a dialog"
+      echo " -v, --verbose     Show the tool's own output instead of routing progress into a dialog"
       echo " --open          With -m: show the mounts folder in the desktop's file manager"
       echo " --print-mountpoint  With -m: print the new mountpoint alone on stdout, logs to stderr"
       echo " --cancel          Stop the run holding an archive; with no archive, stop the single run in flight"

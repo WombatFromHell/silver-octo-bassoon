@@ -2,6 +2,9 @@
 -- Constants
 -- ─────────────────────────────────────────────────────────────────────────────
 local PLUGIN_NAME = "Squish"
+-- Stamped by `make build` (same contract as the .sh sources); keep this exact
+-- declaration — the Makefile grep guard fails the build if it drifts.
+local VERSION = "1.6.15"
 local DEFAULT_TIMEOUT = 3.0
 local DEFAULT_SQUISH_CMD = "squish"
 local DEFAULT_UNSQUISH_CMD = "unsquish"
@@ -11,31 +14,23 @@ local NOTIFY_IDS = {
 	EXTRACT = "squish-extract",
 	MOUNT = "squish-mount",
 	UNMOUNT = "squish-unmount",
-	CANCEL = "squish-cancel",
 	VERIFY = "squish-verify",
 }
 
 local MESSAGES = {
-	START_BUILD = "Starting build...",
 	BUILD_SUCCESS = function(target)
 		return "Built: " .. target
 	end,
 	BUILD_ERROR = "Build failed",
-	START_EXTRACT = "Starting extraction...",
 	EXTRACT_SUCCESS = "Extracted successfully",
 	EXTRACT_ERROR = "Extraction failed",
-	START_MOUNT = "Attempting to mount...",
 	MOUNT_SUCCESS = "Mounted successfully",
 	MOUNT_ERROR = "Mount failed",
 	UNMOUNT_SUCCESS = "Unmounted successfully",
 	UNMOUNT_ERROR = "Unmount failed",
 	START_UNMOUNT = "Attempting to unmount...",
-	START_VERIFY = "Verifying checksum...",
 	VERIFY_SUCCESS = "Checksum verified",
 	VERIFY_ERROR = "Checksum mismatch",
-	START_CANCEL = "Cancelling...",
-	CANCEL_SUCCESS = "Cancellation requested",
-	CANCEL_ERROR = "Nothing to cancel",
 	-- exit code 2 from squish/unsquish means the run was stopped, not broken
 	CANCELLED = "Cancelled",
 	NO_SELECTION = "No item selected",
@@ -46,7 +41,7 @@ local MESSAGES = {
 	UNKNOWN_ACTION = function(a)
 		return "Unknown action: " .. a
 	end,
-	USAGE = "Usage: squish -- <build|build-pick|extract|extract-pick|verify|mount|unmount|unmount-tracked|jump|cancel>",
+	USAGE = "Usage: squish -- <build|build-pick|extract|extract-pick|verify|mount|unmount|unmount-tracked|jump>",
 	CMD_FAILED = "Failed to execute command",
 }
 
@@ -93,28 +88,14 @@ end)
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Helpers
 -- ─────────────────────────────────────────────────────────────────────────────
-local function notify(content, level, id, timeout)
+local function notify(content, level, id)
 	ya.notify({
 		title = PLUGIN_NAME,
 		content = content,
 		level = level or "info",
-		timeout = timeout or CONFIG.timeout,
+		timeout = CONFIG.timeout,
 		id = id,
 	})
-end
-
--- ponytail: yazi keeps at most three notifications alive and drops the rest, which
--- would swallow the result of a run. Progress lines therefore live for a second and
--- at most one is sent per second, leaving room for the final message.
-local NOTICE_TIMEOUT = 1
-local last_notice = 0
-local function notice(content, id)
-	local now = os.time()
-	if now == last_notice then
-		return
-	end
-	last_notice = now
-	notify(content, "info", id, NOTICE_TIMEOUT)
 end
 
 local function is_sqsh_file(path)
@@ -233,15 +214,6 @@ local function build_verify_cmd(file_url)
 	return string.format("%s --pipe --check %s", CONFIG.squish_cmd, ya.quote(file_url))
 end
 
-local function build_cancel_cmd(file_url)
-	if file_url then
-		return string.format("%s --cancel %s", CONFIG.unsquish_cmd, ya.quote(file_url))
-	end
-	-- No archive named: the CLI's lock root answers who is running, which is the only
-	-- honest question when a build's dated output does not exist yet.
-	return string.format("%s --cancel", CONFIG.unsquish_cmd)
-end
-
 -- ─────────────────────────────────────────────────────────────────────────────
 -- Command Execution
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -262,26 +234,53 @@ local function err_detail(lines)
 end
 
 -- ponytail: squish/unsquish mark each progress phase with a `phase <name>` line
--- on stdout. Bare percentages alone cannot say which phase they belong to, and
--- a second phase would be suppressed by the first phase's last_pct.
+-- on stdout, then stream bare 0-100 percentages. One custom task per phase
+-- (extract.lua precedent): workload = 100 once, then processed deltas — the
+-- scheduler sums them cumulatively, so a gauge needs no throttling.
 local PHASE_LABELS = {
 	hash = "Hashing:",
 	["hashfile-read"] = "Reading hash file...",
 	["hashfile-write"] = "Writing hash file...",
 }
 
-local function run_with_pipe_progress(cmd_str, notify_id, title_start)
+local function run_with_pipe_progress(cmd_str, title_start)
 	local child, err = Command("sh"):arg({ "-c", cmd_str }):stdout(Command.PIPED):stderr(Command.PIPED):spawn()
 	if not child then
 		return false, MESSAGES.CMD_FAILED
 	end
 
-	local last_pct = -1
-	local label = title_start
+	-- A child scope, not the entry's: pane `C` cancels it without tearing down
+	-- the entry, whose Lua-state teardown would SIGKILL the child before this
+	-- loop could act (see .pi/HANDOFF-yazi-child-terminate.md). This handle is
+	-- the cancel poll and is never handed over — ya.task consumes the scope
+	-- userdata it is given (mlua take), so each task gets a fresh child below.
+	local scope = rt.scope():child()
+	local task, last = nil, 0
 	local err_lines = {}
 
+	-- Succeeds whatever task is open, then opens the next one.
+	local function spawn_task(label)
+		if task then
+			task:succeed()
+		end
+		task = ya.task("custom", { scope = rt.scope():child(), progress = true })
+			:name(PLUGIN_NAME .. ": " .. label):spawn()
+		task:progress({ workload = 100 })
+		task:log(label)
+		last = 0
+	end
+
 	while true do
-		local line, event = child:read_line()
+		if scope:cancelled() then
+			-- SIGTERM reaches the script's trap, which takes the backend's
+			-- process group down with it; (false, err) on an already-reaped
+			-- child is tolerated — wait() below still reaps.
+			child:terminate()
+			break
+		end
+		-- event 3 = timeout (nothing read): falls through to the no-op below;
+		-- the loop top re-checks for cancellation, so silent phases cancel live.
+		local line, event = child:read_line_with({ timeout = 250 })
 		if event == 2 then
 			break
 		elseif event == 1 then
@@ -295,20 +294,23 @@ local function run_with_pipe_progress(cmd_str, notify_id, title_start)
 			local msg = line and line:match("^%s*(.-)%s*$")
 			local phase = msg and msg:match("^phase (%S+)$")
 			if phase then
-				label = PHASE_LABELS[phase] or title_start
-				last_pct = -1
-				-- A phase that streams nothing (the hash file) is still a step the user
-				-- is waiting on: say it once, under its own id, and never hold it back
-				-- behind the percentage throttle.
-				notify(label, "info", notify_id .. ":" .. phase, NOTICE_TIMEOUT)
+				spawn_task(PHASE_LABELS[phase] or title_start)
 			else
 				local pct = tonumber(msg)
 				if pct and pct >= 0 and pct <= 100 then
-					local display_pct = math.floor(pct / 20) * 20
-					if (display_pct > last_pct and display_pct > 0) or pct == 100 then
-						notice(string.format("%s %d%%", label, pct == 100 and 100 or display_pct), notify_id)
-						last_pct = display_pct
+					-- Lazy start: build's compression streams bare percentages before
+					-- any phase marker (and its hash is silent without `pv`).
+					if not task then
+						spawn_task(title_start)
 					end
+					-- processed is a delta, never absolute; clamp so a rewind cannot
+					-- underflow into mlua's u64 error.
+					task:progress({ processed = math.max(0, pct - last) })
+					last = pct
+				elseif task and msg then
+					-- Defensive: stdout is a closed protocol (bare ints + phase markers),
+					-- so this is unreachable today; a future line surfaces in inspect.
+					task:log(msg)
 				end
 			end
 		end
@@ -316,6 +318,15 @@ local function run_with_pipe_progress(cmd_str, notify_id, title_start)
 
 	local status = child:wait()
 	local success = status and status.success
+	-- Close the gauge to 100% before succeeding: silent phases (the hash file)
+	-- stream no percentages at all, so their task would otherwise linger at 0%.
+	-- Never fail() here: exit 2 is a cancel, and the final notification is the
+	-- outcome channel; a failed gauge would misreport both. On failure the open
+	-- task is left for the scope teardown to drop, so no task lingers in the pane.
+	if success and task then
+		task:progress({ processed = 100 - last })
+		task:succeed()
+	end
 	local detail
 	if not success then
 		detail = err_detail(err_lines) or (err and tostring(err)) or "no output"
@@ -354,14 +365,10 @@ local function run_simple_command(cmd_str, notify_id, start_msg, success_msg, er
 	return success
 end
 
--- ponytail: build and extract share the same notify/run/refresh/error shape;
--- this collapses the tail so the two operations only differ by their messages.
-local function run_progress_op(cmd, id, title, start_msg, success_msg, error_msg)
-	notice(start_msg, id)
-	local success, detail, code = run_with_pipe_progress(cmd, id, title)
-	-- yazi holds three notifications; wait for the status lines to expire so the
-	-- result of the run is the one the user actually sees.
-	ya.sleep(NOTICE_TIMEOUT + 0.1)
+-- ponytail: build/extract/verify/mount share this tail. Progress rides the
+-- per-phase tasks in run_with_pipe_progress; only the result notifies.
+local function run_progress_op(cmd, id, title, success_msg, error_msg)
+	local success, detail, code = run_with_pipe_progress(cmd, title)
 	if success then
 		notify(success_msg, "info", id)
 		ya.emit("refresh", {})
@@ -395,7 +402,6 @@ local function do_build(items, target, level)
 		build_squish_cmd(items, target, level),
 		NOTIFY_IDS.BUILD,
 		"Building:",
-		MESSAGES.START_BUILD,
 		MESSAGES.BUILD_SUCCESS(target),
 		MESSAGES.BUILD_ERROR
 	)
@@ -444,14 +450,7 @@ end
 
 local function run_extract(file_url, extract_path, force)
 	local cmd = build_unsquish_cmd(file_url, extract_path, force)
-	run_progress_op(
-		cmd,
-		NOTIFY_IDS.EXTRACT,
-		"Extracting:",
-		MESSAGES.START_EXTRACT,
-		MESSAGES.EXTRACT_SUCCESS,
-		MESSAGES.EXTRACT_ERROR
-	)
+	run_progress_op(cmd, NOTIFY_IDS.EXTRACT, "Extracting:", MESSAGES.EXTRACT_SUCCESS, MESSAGES.EXTRACT_ERROR)
 end
 
 local function run_extract_pick(file_url)
@@ -472,14 +471,7 @@ end
 
 local function run_mount(file_url)
 	local cmd = build_mount_cmd(file_url)
-	run_progress_op(
-		cmd,
-		NOTIFY_IDS.MOUNT,
-		"Mounting:",
-		MESSAGES.START_MOUNT,
-		MESSAGES.MOUNT_SUCCESS,
-		MESSAGES.MOUNT_ERROR
-	)
+	run_progress_op(cmd, NOTIFY_IDS.MOUNT, "Mounting:", MESSAGES.MOUNT_SUCCESS, MESSAGES.MOUNT_ERROR)
 end
 
 local function run_unmount(file_url)
@@ -578,7 +570,7 @@ local ACTIONS = {
 			return
 		end
 		run_progress_op(build_verify_cmd(h.url), NOTIFY_IDS.VERIFY, "Verifying:",
-			MESSAGES.START_VERIFY, MESSAGES.VERIFY_SUCCESS, MESSAGES.VERIFY_ERROR)
+			MESSAGES.VERIFY_SUCCESS, MESSAGES.VERIFY_ERROR)
 	end,
 	mount = function()
 		local h = get_validated_hovered()
@@ -593,17 +585,6 @@ local ACTIONS = {
 			return
 		end
 		run_unmount(h.url)
-	end,
-	-- ponytail: cancellation asks the CLI to stop the run holding this archive;
-	-- yazi's start_kill would only SIGTERM the shell and orphan unsquashfs.
-	cancel = function()
-		local h = get_hovered()
-		-- A .sqsh under the cursor names the archive to stop. Anything else cannot name
-		-- one — a build's dated output may not exist yet, and async plugin contexts are
-		-- isolated, so this job never saw the build it is being asked to stop. Ask the
-		-- CLI who holds a lock: it stops one run and refuses when several are running.
-		run_simple_command(build_cancel_cmd(h and validate_hovered(h) and h.url), NOTIFY_IDS.CANCEL,
-			MESSAGES.START_CANCEL, MESSAGES.CANCEL_SUCCESS, MESSAGES.CANCEL_ERROR, true)
 	end,
 	["unmount-tracked"] = function()
 		run_unmount_tracked()

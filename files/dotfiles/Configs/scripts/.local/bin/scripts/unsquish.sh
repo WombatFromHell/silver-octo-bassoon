@@ -12,7 +12,7 @@ source "${SCRIPT_DIR}/squish-common.sh"
 # CONSTANTS
 #######################################
 
-declare -r VERSION="1.6.11"
+declare -r VERSION="1.6.15"
 SCRIPT_NAME="$(basename "$0")"
 readonly SCRIPT_NAME
 
@@ -188,7 +188,7 @@ parse_arguments() {
       echo "  -o, --output <dir>    Specify extraction directory (default: archive stem)"
       echo "  -y, --yes             Skip checksum verification errors"
       echo "  -f, --force             Replace a non-empty output directory instead of refusing"
-  echo "  -v, --verbose     Show the tool's own output instead of routing progress into a dialog"
+      echo "  -v, --verbose     Show the tool's own output instead of routing progress into a dialog"
       echo "  --pipe                Machine-readable mode: progress lines to stdout (bare percentages and 'phase <name>' markers), logs to stderr"
       echo "  --cancel            Stop the run holding an archive; with no archive, stop the single run in flight"
       echo "  -h, --help            Show this help message"
@@ -205,18 +205,16 @@ parse_arguments() {
     esac
   done
 
+  # No archive named means "stop the run I am holding", not a missing argument.
+  if [[ $action == cancel || $action == check ]] && [[ -z $action_arg && -n $INPUT_FILE ]]; then
+    action_arg="$INPUT_FILE"
+  fi
+
   if [[ $action == cancel ]]; then
-    # No archive named means "stop the run I am holding", not a missing argument.
-    if [[ -z $action_arg && -n $INPUT_FILE ]]; then
-      action_arg="$INPUT_FILE"
-    fi
     cancel_or_exit "$action_arg"
   fi
 
   if [[ $action == check ]]; then
-    if [[ -z $action_arg && -n $INPUT_FILE ]]; then
-      action_arg="$INPUT_FILE"
-    fi
     if [[ -z $action_arg ]]; then
       missing_option_value "--check"
     fi
