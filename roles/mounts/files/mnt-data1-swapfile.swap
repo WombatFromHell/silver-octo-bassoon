@@ -1,0 +1,9 @@
+[Unit]
+Description=Swapfile /mnt/data1/swapfile
+RequiresMountsFor=/mnt/data1
+
+[Swap]
+What=/mnt/data1/swapfile
+
+[Install]
+WantedBy=swap.target
