@@ -1,0 +1,10 @@
+[Unit]
+Description=Let the Umbriel session handle the power key
+PartOf=wayland-session@umbriel.desktop.target
+After=wayland-session@umbriel.desktop.target
+
+[Service]
+ExecStart=/usr/bin/systemd-inhibit --what=handle-power-key --who=umbriel --why="Umbriel handles the power key" --mode=block sleep infinity
+
+[Install]
+WantedBy=wayland-session@umbriel.desktop.target

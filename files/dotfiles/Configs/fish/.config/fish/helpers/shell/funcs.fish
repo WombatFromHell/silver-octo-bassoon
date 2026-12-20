@@ -24,12 +24,13 @@ function bootstrap_fisher
     return 0
 end
 
-alias yazi='command yazi'
+# yazi/yz: no session restore or save. yy opts back in (see below).
+alias yazi='command env YAZI_NO_SESSION=1 yazi'
 alias yz='yazi'
 
 function yy -d "Yazi with cwd tracking on exit"
     set -l tmp (mktemp -t "yazi-cwd.XXXXXX")
-    yazi --cwd-file=$tmp $argv
+    command yazi --cwd-file=$tmp $argv # `command` reaches the binary, skipping the alias above
     if read -z cwd <$tmp; and test -n "$cwd"; and test "$cwd" != "$PWD"
         builtin cd -- "$cwd"
     end

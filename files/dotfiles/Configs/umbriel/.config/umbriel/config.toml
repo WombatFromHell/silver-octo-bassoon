@@ -256,6 +256,8 @@ follows_mouse = "sloppy" # "off", "sloppy", or "always"; always also refocuses a
 "XF86MonBrightnessUp" = { action = "spawn noctalia msg brightness-up", allow_when_locked = true }
 "XF86MonBrightnessDown" = { action = "spawn noctalia msg brightness-down", allow_when_locked = true }
 #
+"Mod+Alt+L" = { action = "spawn noctalia msg session lock", repeat = false }
+# relies on ~/.config/systemd/user/umbriel-powerkey-inhibit.service
 "XF86PowerOff" = { action = "spawn noctalia msg session lock-and-suspend", allow_when_locked = true, repeat = false }
 #"XF86PowerOff" = { action = "spawn noctalia msg session shutdown", allow_when_locked = true, repeat = false }
 
@@ -447,6 +449,14 @@ default_position = { x = 0, y = 0, anchor = "bottom_right" }
 default_focused = false
 default_pinned = true
 
+[[window_rule]]
+match.app_id = "^brave-browser$"
+vrr = "disabled"
+
+[[window_rule]]
+match.app_id = "^reolink.exe$"
+default_floating = true
+
 # Keep game menus inside their window; a focus or workspace keybind releases the pointer.
 # [[window_rule]]
 # match.app_id = "^steam_app_.*$"
@@ -564,9 +574,9 @@ blur_optimized = false
 # Spread: https://docs.noctalia.dev/umbriel/spread-overview/
 # Animation: https://docs.noctalia.dev/umbriel/animation/
 #
-# [overview]
-# titles = true # Window title along the bottom of each card.
-# close_buttons = true # Close button on each card.
+[overview]
+titles = true # Window title along the bottom of each card.
+close_buttons = true # Close button on each card.
 #
 # Optional window overview preferences. all_outputs = true gathers windows on
 # the invoking screen; false keeps each monitor's windows on their own screen.
@@ -576,7 +586,7 @@ blur_optimized = false
 #
 [hot_corners.top_left]
 enabled = true
-delay_ms = 500
+delay_ms = 175
 action = "overview-open"
 
 # Window-rule opacity and blur fade on focus changes by default. Disable this

@@ -17,17 +17,22 @@ readonly TAG='# Managed by zswap-tweaks.sh'                # first line of every
 readonly OWNED_TAG='# Swapfile created by zswap-tweaks.sh' # in a .swap unit iff we created the file
 readonly SWAP_PCT=25 SWAP_MAX=16G MIB=1048576
 
-# zswap pool cap. This box: ~21GB weights + ~3GB runtime leaves ~6GB for the desktop, so the
-# default 20% cap (6GB) could eat all of it. 10% (3GB) holds ~9GB of pages at 3:1 and the
-# shrinker pushes the rest to swap. accept_threshold and shrinker are already kernel defaults.
-readonly POOL_PCT=10
+# Values we are willing to write back from the user-writable snapshot.
+readonly SAFE_VAL='^[[:alnum:]._-]+$'
+
+# zswap pool cap. The kernel default of 20% (~6GB here) is what the docs and Arch wiki start
+# from. Once the pool is full, zswap stops absorbing pages and they go straight to the on-disk
+# swapfile, which is where multi-second desktop stalls come from, so a too-small cap hurts.
+# Watch pool_limit_hit in /sys/kernel/debug/zswap/ and raise it (Arch wiki's example is 30)
+# only if it keeps climbing.
+readonly POOL_PCT=20
 
 # memory.low for the session slice. strata runs rootless in this UID's tree and maps a large
 # resident arena into the GPU. memory.low only biases reclaim (it never pins a page), and the
 # kernel ignores it when nothing unprotected is reclaimable, so keep it well below usable RAM
-# (22G is ~73% of 30GB). MemoryMin= would make the pages exclusive and cause constant OOMs, so
+# (23G is ~77% of 30GB). MemoryMin= would make the pages exclusive and cause constant OOMs, so
 # it stays unset. The arena's real guarantee is mlock/GTT, not a cgroup limit.
-readonly MEMLOW=22G
+readonly MEMLOW=23G
 
 # Ceiling for the whole user.slice (a cgroup that really has memory.max; the root cgroup does
 # not). No MemoryHigh=: it would throttle the biggest allocator (strata) well before any danger.
@@ -50,17 +55,38 @@ readonly USERS_SLICE_CONF=/etc/systemd/system/user.slice.d/override.conf
 # Columns: kind, key, value, upstream default (the default only seeds the snapshot when an
 # older run already applied the tweaks). Compressor belongs on the kernel cmdline:
 # zswap.compressor=zstd.
+#
+# These are the values desktop distros ship for compressed swap (Pop!_OS, CachyOS, the Arch
+# wiki's zram page) plus the pool cap above. Those sources mostly describe zram, so treat the
+# zswap fit as an inference: zswap hits are RAM-speed like zram, but a full pool or a writeback
+# costs disk IO, which is why swappiness stays at 100 instead of their 150-180.
+#  - swappiness=100: reclaim cost of anon and file pages treated as equal (kernel docs). Higher
+#    only pays when swap IO is much cheaper than file IO, which is true for zswap hits only.
+#  - page-cluster=0: no swap readahead; every distro above sets it for compressed swap.
+#  - watermark_boost_factor=0 and watermark_scale_factor=125: the same pair Pop!_OS, CachyOS
+#    and the Arch wiki ship. Boost off stops fragmentation-triggered reclaim bursts; 125
+#    (~1.25% of RAM) gives kswapd an early start so allocations avoid direct reclaim.
+#  - compaction_proactiveness=0: not a distro default. It's our own call, based on the kernel
+#    docs' warning that compaction moves pages around and can cause latency spikes. It only
+#    stops background kcompactd work; direct compaction still runs when an allocation needs
+#    it, so the cost is more fragmentation over time. With THP on madvise and mostly order-0
+#    allocations that cost should be small. Verify with compact_stall in /proc/vmstat.
+#  - vfs_cache_pressure=50 and max_map_count=1048576: CachyOS values, low stakes.
+# Deliberately left at defaults: extfrag_threshold, compact_unevictable_allowed and the THP
+# knobs. No desktop distro changes them, and the kernel docs don't recommend it. Pinning
+# mlocked pages (unevictable_allowed=0) also makes fragmentation worse.
 #  - min_ttl_ms is MGLRU's thrash guard. If the working set cannot be kept for that long, the
 #    kernel OOM killer may fire, and the victim would be strata. Drop the row if that worries you.
 tweaks=(
-  "sysctl vm.swappiness                                     60         60"
+  "sysctl vm.swappiness                                     100        60"
   "sysctl vm.vfs_cache_pressure                             50         100"
   "sysctl vm.page-cluster                                   0          3"
+  "sysctl vm.watermark_boost_factor                         0          15000"
   "sysctl vm.watermark_scale_factor                         125        10"
+  "sysctl vm.compaction_proactiveness                       0          20"
   "sysctl vm.max_map_count                                  1048576    65530"
   # "sysfs  /sys/kernel/mm/lru_gen/min_ttl_ms                 300        300"
   "sysfs  /sys/module/zswap/parameters/max_pool_percent     $POOL_PCT  20"
-  "sysfs  /sys/kernel/mm/transparent_hugepage/enabled       madvise    always"
 )
 
 changed=0 # set by put() whenever it rewrites a file; gates daemon-reload
@@ -180,7 +206,7 @@ restore_snapshot() {
   local kind key val
   while read -r kind key val; do
     if [[ -z $kind || $kind == \#* ]]; then continue; fi
-    if ! known "$kind" "$key" || ! [[ $val =~ ^[[:alnum:]._-]+$ ]]; then
+    if ! known "$kind" "$key" || ! [[ $val =~ $SAFE_VAL ]]; then
       warn "restore: ignoring '$kind $key $val'"
       continue
     fi
@@ -470,7 +496,9 @@ selftest() {
   [[ $(swap_bytes 0 3G) == $((3 * g)) ]] || die "selftest: explicit --size should win"
   [[ $(swap_bytes $((g + 1))) == $((g / 4 / MIB * MIB)) ]] || die "selftest: result must be MiB-aligned"
   known sysctl vm.swappiness || die "selftest: allowlist should accept a table knob"
+  known sysfs /sys/module/zswap/parameters/max_pool_percent || die "selftest: allowlist should accept the pool cap"
   ! known sysctl vm.nope || die "selftest: allowlist should reject an unknown knob"
+  ! [[ 'a; rm -rf /' =~ $SAFE_VAL ]] || die "selftest: restore must reject shell-ish values"
   t=$(mktemp)
   printf '%s\nbody\n' "$TAG" >"$t"
   ours "$t" || die "selftest: tagged file should be ours"

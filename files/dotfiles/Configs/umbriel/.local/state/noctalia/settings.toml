@@ -1,35 +1,32 @@
 config_version = 20
 
-[accessibility]
-ui_scale = 1.1000000089406967
-
 [bar.default]
 background_opacity = 0.4999999888241291
-center = [ "media", "spacer_7", "clock" ]
+center = [ "media", "spacer_7", "clock", "spacer_12", "weather", "notifications", "clipboard", "spacer_9", "cpu" ]
 concave_edge_corners = false
 end = [
     "spacer_5",
     "tray",
-    "spacer_4",
-    "notifications",
-    "clipboard",
-    "network",
-    "bluetooth",
-    "volume",
-    "brightness",
-    "battery",
-    "bar",
-    "monitor",
     "spacer_6",
-    "control-center",
+    "battery",
+    "spacer_4",
+    "bluetooth",
+    "network",
+    "spacer_8",
+    "volume",
     "spacer_2",
     "session",
     "spacer_3",
+    "brightness",
+    "bar",
+    "monitor",
     "caffeine"
 ]
 font_scale = 1.0999999828636646
+margin_ends = "25%"
 radius = 10
 shadow = false
+start = [ "launcher", "wallpaper", "workspaces", "spacer_11", "active_window" ]
 
 [calendar]
 enabled = true
@@ -49,6 +46,7 @@ concave_edge_corners = false
 enabled = true
 icon_size = 32
 magnification_scale = 1.3500000052154064
+pinned = [ "dev.noctalia.luciole", "brave-browser", "com.mitchellh.ghostty", "dev.vencord.Vesktop", "steam" ]
 position = "left"
 radius = 12
 reserve_space = false
@@ -200,10 +198,22 @@ enabled = [ "muhammadessam/umbriel-monitor-control", "emar10/kanshi-profile" ]
 
 [shell]
 font_family = "Noto Sans"
-settings_show_advanced = false
 
     [shell.launcher]
-    pinned = [ "steam", "steam-gamescope" ]
+    pinned = [
+        "steam",
+        "steam-gamescope",
+        "org.mozilla.firefox",
+        "com.usebottles.bottles.App_62bb2a91baf4dd184ce53ab02bf636f052c02e2e",
+        "com.usebottles.bottles",
+        "com.mitchellh.ghostty",
+        "heroic_games_launcher",
+        "org.kde.kcalc",
+        "io.github.kolunmi.Bazaar",
+        "com.vysp3r.ProtonPlus",
+        "dev.noctalia.luciole",
+        "deepseek-harness"
+    ]
 
     [shell.panel]
     open_near_click_session = true
@@ -232,18 +242,27 @@ path = "/home/josh/Pictures/Wallpapers/marine-tunnel.jpg"
 [weather]
 unit = "imperial"
 
+[widget.active_window]
+max_length = 500
+
 [widget.bar]
 enable_scroll = false
 label_show = false
 scroll_repeat = "gesture"
 type = "emar10/kanshi-profile:bar"
 
+[widget.brightness]
+enabled = false
+
 [widget.clock]
 format = "{:%b %-d, %-I:%M %p}"
 
 [widget.media]
 hide_when_no_media = true
+max_length = 120
+min_length = 60
 show_progress = true
+title_scroll = "always"
 
 [widget.monitor]
 enabled = false
@@ -252,6 +271,12 @@ type = "muhammadessam/umbriel-monitor-control:monitor"
 
 [widget.network]
 show_label = false
+
+[widget.spacer_11]
+type = "spacer"
+
+[widget.spacer_12]
+type = "spacer"
 
 [widget.spacer_2]
 type = "spacer"
@@ -272,5 +297,15 @@ type = "spacer"
 length = 30
 type = "spacer"
 
+[widget.spacer_8]
+type = "spacer"
+
+[widget.spacer_9]
+type = "spacer"
+
 [widget.volume]
 show_label = false
+
+[widget.weather]
+show_condition = false
+show_temperature = false

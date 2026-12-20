@@ -3,10 +3,10 @@ icloud_calendars = "{\"calendars\":[{\"default_selected\":true,\"id\":\"main\",\
 
 [calendar_reminders]
 digest_date = ""
-fired = "DFF8426D-5E38-46BB-A25B-E38EF532353E|1796828400|86400"
+fired = ""
 
 [calendar_sync]
-icloud_last_synced = "1796744348"
+icloud_last_synced = "1797792220"
 
 [security_migrations]
 calendar_credentials_v1 = true
